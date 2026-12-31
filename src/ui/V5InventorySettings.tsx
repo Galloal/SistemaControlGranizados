@@ -121,6 +121,17 @@ export function V5InventorySettings({
                   required: true,
                 },
                 {
+                  name: 'cupsPerBag',
+                  label: 'Vasos de 16 oz que da una bolsa',
+                  type: 'number',
+                  min: 0,
+                  max: 60,
+                  step: '.1',
+                  value: config.cupsPerBag ?? 0,
+                  required: true,
+                  hint: 'Igual para todos los sabores; los demás tamaños van en proporción. Con 0, cada venta descuenta las onzas del tamaño del vaso, como antes.',
+                },
+                {
                   name: 'liquidAlertToleranceOunces',
                   label: 'Tolerancia de avisos de líquido (oz)',
                   type: 'number',

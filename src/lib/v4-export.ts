@@ -3,6 +3,7 @@ import { businessDay, rangeError } from '../domain/business-date.ts';
 import { hasAlcohol, lineFlavorIds } from '../domain/flavors.ts';
 import { isSale, salePayments } from '../domain/payment-methods.ts';
 import { componentCost } from '../domain/v4-catalog.ts';
+import { recipeLiquid } from '../domain/v5-inventory.ts';
 import { logistics } from '../domain/logistics-report.ts';
 import { expenseParts } from '../domain/expense-parts.ts';
 import { receiptLineReview } from '../domain/receipt-review.ts';
@@ -153,7 +154,9 @@ export function salesDetail(state: State, range?: ExportRange) {
         const liquidCost = liquid.some((c) => c === null)
           ? null
           : liquid.reduce<number>(
-              (n, c) => n + ((c ?? 0) * (line.recipe?.ounces ?? size?.ounces ?? 0)) / flavors.length,
+              (n, c) =>
+                n +
+                ((c ?? 0) * (line.recipe ? recipeLiquid(line.recipe) : (size?.ounces ?? 0))) / flavors.length,
               0,
             );
         const beer =

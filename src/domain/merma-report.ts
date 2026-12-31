@@ -4,6 +4,7 @@ import { articles } from './engine.ts';
 import { COOLER_SIZE_ID } from './initial.ts';
 import { currentMerma, lossOrigin, lostSaleValue, mermaDate } from './mermas.ts';
 import { recordBusinessDate } from './operating-day.ts';
+import { cupsPerBag, REFERENCE_CUP_OUNCES } from './v5-inventory.ts';
 import { isSale } from './payment-methods.ts';
 import type { State } from './types.ts';
 import type { Merma } from './v4-types.ts';
@@ -92,20 +93,25 @@ const add = (total: MermaMeasures, row: MermaMeasures) => {
 };
 
 /**
- * MR-21: el líquido de una bolsa vale, en venta, los vasos de 16 oz que da, al precio de su tipo (con o
- * sin licor). Devuelve el precio por onza y el tamaño de referencia, o nada si ese tipo no tiene precio.
+ * MR-21 y LQ-08: una bolsa sellada vale, en venta, los vasos de 16 oz que da, al precio de su tipo (con
+ * o sin licor). Con el ajuste «vasos por bolsa» son esos vasos; sin él, las onzas de la bolsa entre 16.
+ * Devuelve el precio de un vaso, cuántos da una bolsa y el tamaño de referencia, o nada si no hay precio.
  */
 function bagCupSale(state: State, flavorId: string) {
   const liquor = !!state.flavors.find((flavor) => flavor.id === flavorId)?.alcohol;
   const reference = state.sizes
     .filter((size) => size.active && size.id !== COOLER_SIZE_ID && size.cups > 0 && size.ounces > 0)
-    .sort((a, b) => Math.abs(a.ounces - 16) - Math.abs(b.ounces - 16))[0];
+    .sort((a, b) => Math.abs(a.ounces - REFERENCE_CUP_OUNCES) - Math.abs(b.ounces - REFERENCE_CUP_OUNCES))[0];
   const price = reference && ((liquor ? reference.alcoholPrice : reference.plainPrice) ?? 0);
   if (!price) return undefined;
+  const yielded = cupsPerBag(state);
   return {
-    perOunce: price / reference.cups / reference.ounces,
+    price: price / reference.cups,
+    cups:
+      yielded > 0
+        ? (yielded * REFERENCE_CUP_OUNCES) / reference.ounces
+        : state.settings[0].bagOunces / reference.ounces,
     name: reference.name,
-    ounces: reference.ounces,
   };
 }
 
@@ -180,9 +186,8 @@ export function mermaMonthReport(state: State, month: string): MermaMonthReport 
     if (inCuadre && !sale && loss.article.startsWith('sealed_bag:')) {
       const cup = bagCupSale(state, loss.article.slice(11));
       if (cup) {
-        const ounces = state.settings[0].bagOunces * quantity;
-        sale = cup.perOunce * ounces;
-        saleCups = { cups: ounces / cup.ounces, size: cup.name };
+        sale = cup.price * cup.cups * quantity;
+        saleCups = { cups: cup.cups * quantity, size: cup.name };
       }
     }
     if (inCuadre && !sale && loss.article.startsWith('package:')) {

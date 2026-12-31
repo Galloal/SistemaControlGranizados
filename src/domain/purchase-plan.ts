@@ -4,7 +4,7 @@ import { addDays } from './business-date.ts';
 import { operatingDay, recordBusinessDate, shiftBusinessDate } from './operating-day.ts';
 import { additionRecipe, candies, candyRecipe } from './v4-catalog.ts';
 import { hasAlcohol, liquidPortions, orderedFlavors } from './flavors.ts';
-import { machines, packageArticle, presentations } from './v5-inventory.ts';
+import { machines, packageArticle, presentations, servedOunces } from './v5-inventory.ts';
 import { candyPerformance } from './performance-report.ts';
 import { supplies } from './supplies.ts';
 import { duplicateSupplyIds } from './article-names.ts';
@@ -81,7 +81,8 @@ function weeklySales(state: State, at: string, today: string) {
         if (line.sizeId === COOLER_SIZE_ID) add('nevera', line.quantity);
         else add('cup:' + line.sizeId, line.quantity * recipe.cups);
         if (hasAlcohol(line, state.flavors)) add('coronita', line.quantity * recipe.beers);
-        for (const p of liquidPortions(line, recipe.ounces * line.quantity))
+        // LQ-08: el pedido usa el líquido que de verdad gasta un vaso, también en las ventas anteriores.
+        for (const p of liquidPortions(line, servedOunces(state, recipe.ounces) * line.quantity))
           add('liquid:' + p.flavorId, p.ounces);
       }
       for (const [id, n] of Object.entries(line.candyRecipe ?? candyRecipe(state, line.sizeId)))

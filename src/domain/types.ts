@@ -146,7 +146,8 @@ export interface OrderLine {
   couponId?: ID;
   paidSizeId?: ID;
   consumptionIds: ID[];
-  recipe?: { ounces: number; cups: number; beers: number };
+  /** `liquid`: onzas de líquido que gasta de verdad el vaso (LQ-08). Sin él, se usan `ounces`. */
+  recipe?: { ounces: number; cups: number; beers: number; liquid?: number };
   appliedRules?: {
     promotion: Promotion;
     couponId?: ID;

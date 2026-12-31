@@ -45,6 +45,7 @@ const labels: Record<string, string> = {
   liters: 'Capacidad en litros',
   flavorId: 'Sabor',
   bagLossOunces: 'Merma por bolsa en onzas',
+  cupsPerBag: 'Vasos de 16 oz que da una bolsa',
   deliveryDays: 'Días de entrega',
   safetyDays: 'Días de reserva',
   active: 'Activo',
