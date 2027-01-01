@@ -5,6 +5,7 @@ import { employeeView } from '../src/domain/employee-view.ts';
 import { lossCostBreakdown, totalLossCost } from '../src/domain/loss-valuation.ts';
 import {
   componentNoun,
+  mermaCalendar,
   mermaMonthReport,
   missingLossCosts,
   writtenLossCosts,
@@ -176,6 +177,29 @@ it('muestra cada merma con las dos medidas y suma los totales del mes', () => {
   const sum = (key: 'sale' | 'cost') =>
     report.days.reduce((total, day) => total + day.cuadre[key] + day.damages[key], 0);
   expect({ sale: sum('sale'), cost: sum('cost') }).toEqual(report.total);
+
+  // El calendario: el mes en semanas de lunes a domingo. El 1 de octubre de 2026 fue jueves.
+  const weeks = mermaCalendar(report);
+  expect(weeks.map((week) => week.days.map((day) => (day ? Number(day.day.slice(8)) : 0)))).toEqual([
+    [0, 0, 0, 1, 2, 3, 4],
+    [5, 6, 7, 8, 9, 10, 11],
+    [12, 13, 14, 15, 16, 17, 18],
+    [19, 20, 21, 22, 23, 24, 25],
+    [26, 27, 28, 29, 30, 31, 0],
+  ]);
+  const inCalendar = (day: string) => weeks.flatMap((week) => week.days).find((item) => item?.day === day);
+  // Cada día lleva cuántas mermas tiene de cada clase: así se marca aunque todavía no tenga valor.
+  expect(inCalendar(DAY)).toMatchObject({ cuadreRows: 2, damageRows: 0, cuadre: { cost: 38000 } });
+  expect(inCalendar('2026-10-10')).toMatchObject({ cuadreRows: 0, damageRows: 1, damages: { cost: 600 } });
+  expect(inCalendar('2026-10-20')).toMatchObject({ cuadreRows: 0, damageRows: 0 });
+  // El total de cada semana es la suma de sus días, y las semanas suman el mes.
+  for (const week of weeks)
+    expect(week.cost).toBeCloseTo(
+      week.days.reduce((total, day) => total + (day ? day.cuadre.cost + day.damages.cost : 0), 0),
+      6,
+    );
+  expect(weeks.reduce((total, week) => total + week.sale, 0)).toBeCloseTo(report.total.sale, 6);
+  expect(weeks.reduce((total, week) => total + week.cost, 0)).toBeCloseTo(report.total.cost, 6);
 
   // Las ventas del mes son las mismas del Panel: dos ventas pagadas de octubre.
   expect(report.sales).toBe(2 * 14000);

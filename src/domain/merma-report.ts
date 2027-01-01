@@ -85,6 +85,45 @@ export interface MermaMonthReport {
   missing: number;
 }
 
+export interface MermaCalendarDay {
+  day: string;
+  cuadre: MermaMeasures;
+  damages: MermaMeasures;
+  /** Cuántas mermas hay de cada clase ese día. Una merma puede no tener valor todavía. */
+  cuadreRows: number;
+  damageRows: number;
+}
+
+export interface MermaCalendarWeek extends MermaMeasures {
+  /** De lunes a domingo. Sin valor: el día es de otro mes. */
+  days: (MermaCalendarDay | undefined)[];
+}
+
+/** El mes del informe partido en semanas de lunes a domingo, cada una con su total. */
+export function mermaCalendar(report: Pick<MermaMonthReport, 'days' | 'cuadre' | 'damages'>) {
+  const perDay = (rows: MermaReportRow[]) => {
+    const counts = new Map<string, number>();
+    for (const row of rows) counts.set(row.day, (counts.get(row.day) ?? 0) + 1);
+    return counts;
+  };
+  const cuadreRows = perDay(report.cuadre.rows);
+  const damageRows = perDay(report.damages.rows);
+  const weeks: MermaCalendarWeek[] = [];
+  for (const entry of report.days) {
+    const weekday = (new Date(entry.day + 'T12:00:00Z').getUTCDay() + 6) % 7;
+    if (!weeks.length || weekday === 0) weeks.push({ days: Array(7).fill(undefined), ...zero() });
+    const week = weeks[weeks.length - 1];
+    week.days[weekday] = {
+      ...entry,
+      cuadreRows: cuadreRows.get(entry.day) ?? 0,
+      damageRows: damageRows.get(entry.day) ?? 0,
+    };
+    add(week, entry.cuadre);
+    add(week, entry.damages);
+  }
+  return weeks;
+}
+
 /** Artículo de compra al que un admin le escribe el costo porque nunca se ha comprado. */
 export interface LossCostArticle {
   /** Paquete, bolsa o el artículo mismo: la llave de `v5.referenceCosts`. */

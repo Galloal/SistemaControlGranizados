@@ -4580,54 +4580,139 @@ td > .flavor-photo-badge {
   margin-right: 6px;
   border-radius: 2px;
 }
-.merma-report-legend i,
-.merma-report-bars i {
+.merma-report-legend i {
   background: var(--merma-cuadre);
 }
-.merma-report-legend i.damage,
-.merma-report-bars i.damage {
+.merma-report-legend i.damage {
   background: var(--merma-damage);
 }
-.merma-report-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 150px;
-  border-bottom: 1px solid var(--line);
+.merma-report-legend i.week {
+  width: 20px;
+  height: 5px;
+  background: var(--ink);
+  vertical-align: middle;
 }
-.merma-report-bars > div {
-  flex: 1;
+.merma-calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 18px 24px;
+  align-items: start;
+}
+.merma-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(4.6em, 0.9fr);
+  gap: 4px;
+}
+.merma-calendar .head {
+  padding-bottom: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.merma-calendar .head.week {
+  text-align: right;
+}
+.merma-calendar .day {
   min-width: 0;
-  height: 100%;
-  padding-top: 2px;
+  min-height: 62px;
+  padding: 5px 4px 6px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-}
-.merma-report-bars i {
-  flex: none;
-  width: 100%;
-  max-width: 24px;
-  min-height: 2px;
-}
-.merma-report-bars i:first-child {
-  border-radius: 4px 4px 0 0;
-}
-.merma-report-days {
-  display: flex;
   gap: 3px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #f1f4ee;
   color: var(--muted);
-  font-size: 11px;
+  text-align: left;
+}
+.merma-calendar .day.empty {
+  min-height: 0;
+  background: none;
+}
+.merma-calendar .day.future {
+  border: 1px dashed var(--line);
+  background: none;
+}
+.merma-calendar button.day {
+  border-color: var(--line);
+  background: var(--paper);
+  color: var(--ink);
+}
+.merma-calendar button.day[aria-pressed='true'] {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.merma-calendar .number {
+  padding-left: 2px;
+  font-size: 12px;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.merma-report-days span {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  justify-content: center;
+.merma-calendar button.day .number {
+  font-weight: 700;
+}
+.merma-calendar .pill {
+  display: block;
+  overflow: hidden;
+  padding: 1px 4px;
+  border-left: 3px solid var(--merma-cuadre);
+  border-radius: 3px;
+  background: #fbe9dc;
+  color: #7c340b;
+  font-size: 12px;
+  line-height: 1.35;
   white-space: nowrap;
+}
+.merma-calendar .pill.damage {
+  border-left-color: var(--merma-damage);
+  background: #e0ecfb;
+  color: #174a8d;
+}
+.merma-calendar .pill b {
+  font-weight: 600;
+}
+.merma-calendar .week {
+  min-width: 0;
+  padding-left: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.merma-calendar .week b {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.merma-calendar .track {
+  display: flex;
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.merma-calendar .track i {
+  min-width: 3px;
+  border-radius: 3px;
+  background: var(--ink);
+}
+.merma-calendar-day {
+  min-width: 0;
+  padding-left: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+  border-left: 1px solid var(--line);
+}
+.merma-calendar-day h4 {
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--ink);
 }
 .merma-report-table th,
 .merma-report-table td {
@@ -4660,8 +4745,36 @@ td > .flavor-photo-badge {
   .merma-report .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .merma-report-bars,
-  .merma-report-days {
-    gap: 2px;
+  .merma-calendar {
+    grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(4em, 0.9fr);
+    gap: 3px;
+  }
+  .merma-calendar .day {
+    min-height: 46px;
+    padding: 4px 3px;
+  }
+  /* En el teléfono no cabe el valor: el color marca el día y el valor sale al tocarlo. */
+  .merma-calendar .pill,
+  .merma-calendar .pill.damage {
+    height: 8px;
+    padding: 0;
+    border: 0;
+    background: var(--merma-cuadre);
+  }
+  .merma-calendar .pill.damage {
+    background: var(--merma-damage);
+  }
+  .merma-calendar .pill b {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .merma-calendar-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .merma-calendar-day {
+    padding: 14px 0 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
   }
 }
