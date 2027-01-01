@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, stockBalances } from '../src/domain/engine.ts';
-import { liquidReconciliation } from '../src/domain/liquid.ts';
-import { admin, cashier, cmd, fixture, ids, NOW, order, run, support } from './support/fixture.ts';
+import { liquidIntervals } from '../src/domain/performance-report.ts';
+import type { State } from '../src/domain/types.ts';
+import {
+  admin,
+  betweenReadings,
+  cashier,
+  cmd,
+  fixture,
+  ids,
+  NOW,
+  order,
+  run,
+  support,
+} from './support/fixture.ts';
 
 function tasting() {
   const { state, result } = run(fixture(), 'taste', { flavorId: ids.flavor });
   return { state, orderId: result.referenceId!, tastingId: state.orders[0].tastings[0].id };
 }
+/** Lo que mide Rendimiento por sabor con una lectura de los tanques una hora antes y otra después. */
+const measured = (state: State) =>
+  liquidIntervals(betweenReadings(state, '2026-10-23T15:00:00.000Z', '2026-10-23T17:00:00.000Z'));
 
 describe('correcciones de degustaciones', () => {
   it('elimina una degustación de prueba, restituye sus insumos y cancela el pedido vacío', () => {
@@ -18,7 +33,11 @@ describe('correcciones de degustaciones', () => {
     expect(corrected.audit.slice(0, state.audit.length)).toEqual(state.audit);
     expect(corrected.audit.at(-1)?.detail).toContain(tastingId);
     expect(corrected.payments).toHaveLength(0);
-    expect(liquidReconciliation(corrected)[0]).toMatchObject({ tastings: 0, remaining: 0 });
+    expect(measured(corrected)[0]).toMatchObject({
+      flavorId: ids.flavor,
+      tastings: expect.closeTo(0, 6),
+      unexplained: expect.closeTo(0, 6),
+    });
   });
 
   it('cambia el sabor y permite eliminar luego el consumo corregido', () => {
@@ -34,7 +53,9 @@ describe('correcciones de degustaciones', () => {
       [`liquid:${ids.flavor}`]: 0,
       [`liquid:${ids.plain}`]: -1,
     });
-    expect(liquidReconciliation(corrected).map((flavor) => flavor.tastings)).toEqual([0, 1]);
+    expect(measured(corrected).map((interval) => interval.tastings)).toEqual(
+      [0, 1].map((n) => expect.closeTo(n, 6)),
+    );
     const removed = run(corrected, 'remove_tasting', { orderId, tastingId, expectedVersion: 3 }).state;
     expect(stockBalances(removed)).toMatchObject({
       [`liquid:${ids.flavor}`]: 0,

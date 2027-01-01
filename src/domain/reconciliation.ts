@@ -1,4 +1,3 @@
-import { addDays, businessDay } from './business-date.ts';
 import type { Shift, Size } from './types.ts';
 
 export function suggestedCupCharge(
@@ -20,14 +19,4 @@ export function suggestedCupCharge(
 
 export function recoveredAmount(review: Shift['closingReview']): number {
   return (review?.recoveries ?? []).reduce((total, recovery) => total + recovery.amount, 0);
-}
-
-export function fortnight(day = businessDay()) {
-  const firstHalf = Number(day.slice(8)) <= 15;
-  const month = day.slice(0, 7);
-  const nextMonth = addDays(`${month}-28`, 4).slice(0, 7);
-  return {
-    from: `${month}-${firstHalf ? '01' : '16'}`,
-    until: firstHalf ? `${month}-16` : `${nextMonth}-01`,
-  };
 }

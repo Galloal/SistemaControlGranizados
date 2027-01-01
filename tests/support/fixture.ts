@@ -1,5 +1,6 @@
 import { initialState } from '../../src/domain/initial.ts';
 import { applyCommand, articles } from '../../src/domain/engine.ts';
+import { machines } from '../../src/domain/v5-inventory.ts';
 import type { Actor, Command, CommandType, State } from '../../src/domain/types.ts';
 export const NOW = '2026-10-23T16:00:00.000Z';
 export const ids = {
@@ -165,4 +166,35 @@ export function countedItems(s: State, n = 0) {
 export function order(s: State, qty = 1, flavorId = ids.flavor, sizeIndex = 0) {
   const a = run(s, 'create_order', { lines: [{ flavorId, sizeId: s.sizes[sizeIndex].id, quantity: qty }] });
   return { state: a.state, order: a.state.orders.find((o) => o.id === a.result.referenceId)! };
+}
+/**
+ * Copia del estado con el inventario activado y la misma lectura de cada tanque (3 litros) en `from` y
+ * en `to`: lo que necesita `liquidIntervals` para medir lo que pasó entre las dos horas. Como las dos
+ * lecturas son iguales, lo que salió del tanque es lo que entró al abrir bolsas.
+ */
+export function betweenReadings(s: State, from: string, to: string): State {
+  const copy = structuredClone(s);
+  copy.settings[0].v5 = { ...copy.settings[0].v5, activatedAt: copy.settings[0].v5?.activatedAt ?? from };
+  const tanks = machines(copy).map((machine) => ({
+    machineId: machine.id,
+    flavorId: machine.flavorId,
+    zoneId: 'below_minimum',
+    liters: 3,
+    ounces: 3 * 33.8140227,
+    uncertaintyOunces: 5,
+    marksVersion: '1',
+    capacityLiters: 12,
+    belowMinimum: true,
+  }));
+  for (const at of [from, to])
+    copy.counts.push({
+      id: crypto.randomUUID(),
+      kind: 'opening',
+      by: ids.cashier,
+      at,
+      items: {},
+      notes: '',
+      morningReadings: { tanks, openBagLevels: Object.fromEntries(tanks.map((tank) => [tank.flavorId, 0])) },
+    });
+  return copy;
 }

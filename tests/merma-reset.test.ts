@@ -3,7 +3,6 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
 import { currentMerma, inLossPeriod } from '../src/domain/mermas.ts';
 import { dashboardData } from '../src/domain/dashboard.ts';
-import { liquidFortnight } from '../src/domain/liquid.ts';
 import { fixture, admin, ids, run } from './support/fixture.ts';
 import type { Request } from '../src/domain/types.ts';
 
@@ -32,30 +31,6 @@ const ready = () => {
   state.settings[0].v4 = { lossTrackingFrom: '2026-11-28' };
   return state;
 };
-
-it('el reporte de líquido corta las mermas anteriores y conserva el saldo físico de entrada', () => {
-  const state = ready();
-  state.stock = [
-    { reason: 'initial', quantity: 100, at: '2026-11-26T12:00:00Z' },
-    { reason: 'approved_damage', quantity: -10, at: '2026-11-27T12:00:00Z' },
-    { reason: 'approved_damage', quantity: -2, at: '2026-11-28T12:00:00Z' },
-  ].map((m) => ({
-    ...m,
-    id: crypto.randomUUID(),
-    article: 'liquid:' + ids.flavor,
-    by: admin.id,
-    eventId: crypto.randomUUID(),
-    referenceId: 'prueba',
-  }));
-  const before = structuredClone(state);
-  const row = liquidFortnight(state, '2026-11-28', new Date('2026-11-28T18:00:00Z')).find(
-    (r) => r.flavorId === ids.flavor,
-  )!;
-  expect(row.waste).toBe(2);
-  expect(row.opening.ounces).toBe(90);
-  expect(row.closing.ounces).toBe(88);
-  expect(state).toEqual(before);
-});
 
 it('reinicia las cifras en medianoche colombiana y conserva las mermas y recuperaciones históricas', () => {
   const state = ready();

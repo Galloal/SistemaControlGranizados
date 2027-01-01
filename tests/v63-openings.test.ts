@@ -9,9 +9,9 @@ import {
 } from '../src/domain/opening-void.ts';
 import { reconcileSealedBags, presentations } from '../src/domain/v5-inventory.ts';
 import { employeeView } from '../src/domain/employee-view.ts';
-import { liquidPerformance } from '../src/domain/liquid.ts';
+import { liquidIntervals } from '../src/domain/performance-report.ts';
 import { liquidAlertOpeningIds } from '../src/domain/liquid-alerts.ts';
-import { admin, other, cashier, support, cmd, fixture, ids } from './support/fixture.ts';
+import { admin, other, cashier, support, cmd, fixture, ids, betweenReadings } from './support/fixture.ts';
 import type { State, Actor, Count, CommandType } from '../src/domain/types.ts';
 const at = '2026-12-01T22:46:00.000Z',
   earlier = '2026-12-01T22:28:00.000Z';
@@ -169,7 +169,13 @@ describe('V63 anulaciones de aperturas', () => {
         .filter((r) => r.liquidAlert)
         .every((r) => r.status === 'approved' && r.resolutionNotes === 'Se anuló la apertura que lo causó'),
     ).toBe(true);
-    expect(liquidPerformance(s).find((r) => r.flavorId === ids.flavor)?.openedBags).toBe(0);
+    // Rendimiento, con una lectura del tanque antes y otra después: la apertura anulada no cuenta como
+    // bolsa ni como líquido que entró al tanque.
+    expect(
+      liquidIntervals(betweenReadings(s, '2026-12-01T22:30:00.000Z', '2026-12-01T23:00:00.000Z')).filter(
+        (interval) => interval.flavorId === ids.flavor,
+      ),
+    ).toMatchObject([{ bags: 0, removed: expect.closeTo(0, 6) }]);
     expect(
       purchasePlan(s, '2026-12-02T22:28:00.000Z').rows.find((r) => r.id === 'sealed_bag:' + ids.flavor)
         ?.demand,

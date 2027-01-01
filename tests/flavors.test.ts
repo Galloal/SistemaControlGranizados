@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand, stockBalances } from '../src/domain/engine.ts';
 import { eligible, quoteOrder } from '../src/domain/pricing.ts';
 import { lineFlavorIds } from '../src/domain/flavors.ts';
-import { liquidReconciliation } from '../src/domain/liquid.ts';
+import { liquidIntervals } from '../src/domain/performance-report.ts';
 import type { Promotion } from '../src/domain/types.ts';
-import { admin, cashier, cmd, fixture, ids, NOW, other, run } from './support/fixture.ts';
+import { admin, betweenReadings, cashier, cmd, fixture, ids, NOW, other, run } from './support/fixture.ts';
 
 const third = '30000000-0000-4000-8000-000000000003';
 function flavorsFixture() {
@@ -59,10 +59,11 @@ describe('vasos de uno o varios sabores', () => {
       [`liquid:${ids.plain}`]: -8,
     });
     expect(paid.deliveries).toHaveLength(1);
+    // Rendimiento, con una lectura de los tanques antes y otra después, ve 8 oz vendidas de cada sabor.
     expect(
-      liquidReconciliation(paid)
-        .filter((flavor) => [ids.flavor, ids.plain].includes(flavor.flavorId))
-        .map((flavor) => flavor.served),
+      liquidIntervals(betweenReadings(paid, '2026-10-23T15:00:00.000Z', '2026-10-23T17:00:00.000Z'))
+        .filter((interval) => [ids.flavor, ids.plain].includes(interval.flavorId))
+        .map((interval) => interval.sold),
     ).toEqual([8, 8]);
   });
 

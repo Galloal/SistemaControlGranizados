@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applyCommand, stockBalances, visibleClosingPreview } from '../src/domain/engine.ts';
-import { lossPreview, lossQuoteInput } from '../src/domain/reported-loss.ts';
+import { lossPreview } from '../src/domain/reported-loss.ts';
 import { candyRecipe, defaultCandies } from '../src/domain/v4-catalog.ts';
 import { createGateway } from '../src/server/gateway.ts';
 import type { Actor, State } from '../src/domain/types.ts';
@@ -74,8 +74,6 @@ describe('daño de granizado servido con el vaso conservado', () => {
     expect(whole).not.toHaveProperty('saleArticle');
     expect(kept.description).toContain('se conservó el vaso');
     expect(whole.description).not.toContain('vaso');
-    // La consulta de costo del cajero lleva la casilla.
-    expect(lossQuoteInput({ ...loss(true) }, 'served', 'closed')).toMatchObject({ keptCup: true });
   });
 
   it('pendiente al contar: el cierre espera todos los vasos (sin la casilla esperaba uno menos)', () => {

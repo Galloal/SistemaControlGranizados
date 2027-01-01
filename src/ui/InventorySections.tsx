@@ -122,7 +122,6 @@ export function InventorySections({ onCorrect }: { onCorrect: () => void }) {
             <CandyPackages reportsOnly />
             <V5InventorySettings section="presentations" />
             <RecipeMatrix />
-            <CandyInventoryAlerts />
           </>
         )}
         {tab === 'loss' && (
@@ -238,29 +237,6 @@ function TankReadingHistory() {
         </div>
       ) : (
         <p>Sin lecturas registradas.</p>
-      )}
-    </Panel>
-  );
-}
-
-function CandyInventoryAlerts() {
-  const { state } = useApp().data!;
-  const notices = state.notifications.filter((n) => n.type === 'rendimiento_dulces' && !n.resolved);
-  return (
-    <Panel title="Avisos de dulces">
-      <p>
-        {state.settings[0].v5?.candyAlertsEnabled
-          ? 'Avisos de rendimiento habilitados.'
-          : 'Avisos de rendimiento desactivados.'}
-      </p>
-      {notices.length ? (
-        notices.map((n) => (
-          <p key={n.id}>
-            {date(n.at)} · {n.text}
-          </p>
-        ))
-      ) : (
-        <p>Sin avisos de dulces pendientes.</p>
       )}
     </Panel>
   );

@@ -9,7 +9,7 @@ import {
   reconcileSealedBags,
   setInventoryReference,
 } from '../src/domain/v5-inventory.ts';
-import { liquidPerformance } from '../src/domain/liquid.ts';
+import { liquidIntervals } from '../src/domain/performance-report.ts';
 import { stockBalances } from '../src/domain/engine.ts';
 import { admin, cashier, cmd, fixture, ids, other, run } from './support/fixture.ts';
 import type { Count } from '../src/domain/types.ts';
@@ -176,11 +176,10 @@ describe('V6 inventario de líquidos y bolsas', () => {
       by: cashier.id,
       eventId: crypto.randomUUID(),
     });
-    const row = liquidPerformance(state).find((item) => item.flavorId === ids.flavor)!;
-    expect(row.openedBags).toBe(2);
-    expect(row.sold).toBe(180);
-    expect(row.cleanIntervals).toHaveLength(1);
-    expect(row.cleanOuncesPerBag).toBe(180);
+    // Cada apertura con el tanque bajo es una lectura: dos aperturas dan un intervalo, con su bolsa.
+    expect(liquidIntervals(state).filter((interval) => interval.flavorId === ids.flavor)).toMatchObject([
+      { from: '2026-12-01T08:00:00.000Z', to: '2026-12-02T08:00:00.000Z', bags: 1, sold: 180 },
+    ]);
   });
 
   it('abre varios paquetes de dulce sin merma intermedia', () => {
