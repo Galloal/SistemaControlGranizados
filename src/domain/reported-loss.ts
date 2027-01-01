@@ -11,6 +11,8 @@ const lossReasonLabels = {
   accident: 'Accidente al manipular o servir',
   machine: 'Falla de máquina',
   other: 'Otro',
+  // Va al final: los ejemplos de abajo se emparejan con los motivos por posición.
+  returned: 'Devolución de cliente',
 } as const;
 type LossReason = (typeof lossReasonLabels)[keyof typeof lossReasonLabels];
 
@@ -67,6 +69,13 @@ export function lossReasons(kind: unknown, article?: unknown) {
   }));
   if (kind === 'other' && typeof article === 'string' && article.startsWith('liquid:'))
     options.push({ value: lossReasonLabels.machine, label: 'Falla de máquina · El tanque perdió líquido' });
+  // El cliente devuelve el granizado o reclama: es un daño, con su propio motivo. Como todo daño, vale su
+  // costo de mercancía (MR-23). Solo aplica a un granizado servido.
+  if (kind === 'served')
+    options.push({
+      value: lossReasonLabels.returned,
+      label: 'Devolución de cliente · No le gustó o hubo un reclamo',
+    });
   return [...options, { value: lossReasonLabels.other, label: lossReasonLabels.other }];
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../src/domain/engine.ts';
-import { lossPreview, prepareReportedLoss } from '../src/domain/reported-loss.ts';
+import { lossPreview, lossReasons, prepareReportedLoss } from '../src/domain/reported-loss.ts';
 import type { State } from '../src/domain/types.ts';
 import { cashier, cmd, fixture, ids } from './support/fixture.ts';
 
@@ -92,5 +92,62 @@ describe('AC-06 · foto o nota, y hora aproximada', () => {
     expect(prepareReportedLoss(state, cups({ evidenceId: ids.photo }), at).occurredAt).toBe(
       '2027-01-04T21:30:00.000Z',
     );
+  });
+});
+
+// Decisión de Gallo (31-dic): si el cliente devuelve el producto o reclama, se reporta como daño con el
+// motivo «Devolución de cliente». Es un daño como cualquier otro: vale su costo de mercancía (MR-23).
+describe('motivo «Devolución de cliente»', () => {
+  const served = (extra: Record<string, unknown> = {}) => ({
+    ...sealedBag(),
+    kind: 'served',
+    flavorId: undefined,
+    flavorIds: [ids.flavor],
+    sizeId: fixture().sizes[0].id,
+    reasonType: 'Devolución de cliente',
+    notes: 'No le gustó el sabor',
+    ...extra,
+  });
+  const values = (kind: string, article?: string) => lossReasons(kind, article).map((reason) => reason.value);
+
+  it('solo se ofrece para un granizado servido, antes de «Otro»', () => {
+    expect(values('served').slice(-2)).toEqual(['Devolución de cliente', 'Otro']);
+    for (const kind of ['open_bag', 'sealed_bag', 'cups', 'candy', 'other'])
+      expect(values(kind), kind).not.toContain('Devolución de cliente');
+    expect(values('other', 'liquid:' + ids.flavor)).not.toContain('Devolución de cliente');
+    // Los demás motivos del granizado servido siguen con su ejemplo de siempre.
+    expect(lossReasons('served').map((reason) => reason.label)).toEqual([
+      'Llegó dañado · Envase o ingrediente dañado al recibirlo',
+      'Defecto de fábrica · Vaso que gotea por un defecto',
+      'Mal almacenamiento · Producto al que le faltó frío',
+      'Accidente al manipular o servir · Se volcó al servir',
+      'Falla de máquina · La máquina dejó de enfriar',
+      'Devolución de cliente · No le gustó o hubo un reclamo',
+      'Otro',
+    ]);
+  });
+
+  it('el reporte lo guarda como motivo y no lleva precio de venta', () => {
+    const state = fixture();
+    const loss = prepareReportedLoss(state, served(), at);
+    expect(loss).toMatchObject({ reasonType: 'Devolución de cliente', reason: 'Devolución de cliente' });
+    expect(loss.saleValue).toBeUndefined();
+    const applied = report(state, served());
+    expect(applied.result.status, applied.result.message).toBe('accepted');
+    expect(applied.state.requests.at(-1)).toMatchObject({
+      status: 'pending',
+      reportedLoss: { kind: 'served', reasonType: 'Devolución de cliente' },
+    });
+  });
+
+  it('no vale para vasos vacíos ni para una bolsa', () => {
+    const state = fixture();
+    for (const loss of [
+      cups({ reasonType: 'Devolución de cliente', notes: 'x' }),
+      sealedBag({ reasonType: 'Devolución de cliente', notes: 'x' }),
+    ])
+      expect(() => prepareReportedLoss(state, loss, at)).toThrow(
+        'Selecciona un motivo válido para este artículo.',
+      );
   });
 });
