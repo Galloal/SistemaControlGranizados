@@ -54,6 +54,8 @@ export interface MermaReportRow extends MermaMeasures {
   saleCups?: { cups: number; size: string };
   /** No tiene precio de venta: vale su costo de mercancía en las dos medidas. */
   saleAtCost?: boolean;
+  /** Es plata: `quantity` son pesos y vale lo mismo en las dos medidas. */
+  cash?: boolean;
 }
 
 export interface MermaTypeRow extends MermaMeasures {
@@ -66,7 +68,7 @@ export interface MermaTypeRow extends MermaMeasures {
 
 export interface MermaMonthReport {
   month: string;
-  /** Cuadre más daños. El faltante de efectivo va aparte, en «Por tipo». */
+  /** Cuadre, daños y efectivo (MR-24). */
   total: MermaMeasures;
   /** Ventas del mes operativo, sumadas como en el Panel. */
   sales: number;
@@ -78,8 +80,10 @@ export interface MermaMonthReport {
     others: number;
   };
   damages: MermaMeasures & { rows: MermaReportRow[]; cases: number };
+  /** MR-24: la plata que faltó. Es una sola medida: vale lo mismo a precio de venta y a costo. */
+  cash: MermaMeasures & { rows: MermaReportRow[] };
   /** Un elemento por cada día operativo del mes. */
-  days: { day: string; cuadre: MermaMeasures; damages: MermaMeasures }[];
+  days: { day: string; cuadre: MermaMeasures; damages: MermaMeasures; cash: MermaMeasures }[];
   types: MermaTypeRow[];
   /** Filas con algún costo estimado y filas a las que les falta algún costo. */
   estimated: number;
@@ -90,9 +94,11 @@ export interface MermaCalendarDay {
   day: string;
   cuadre: MermaMeasures;
   damages: MermaMeasures;
+  cash: MermaMeasures;
   /** Cuántas mermas hay de cada clase ese día. Una merma puede no tener valor todavía. */
   cuadreRows: number;
   damageRows: number;
+  cashRows: number;
 }
 
 export interface MermaCalendarWeek extends MermaMeasures {
@@ -101,7 +107,7 @@ export interface MermaCalendarWeek extends MermaMeasures {
 }
 
 /** El mes del informe partido en semanas de lunes a domingo, cada una con su total. */
-export function mermaCalendar(report: Pick<MermaMonthReport, 'days' | 'cuadre' | 'damages'>) {
+export function mermaCalendar(report: Pick<MermaMonthReport, 'days' | 'cuadre' | 'damages' | 'cash'>) {
   const perDay = (rows: MermaReportRow[]) => {
     const counts = new Map<string, number>();
     for (const row of rows) counts.set(row.day, (counts.get(row.day) ?? 0) + 1);
@@ -109,6 +115,7 @@ export function mermaCalendar(report: Pick<MermaMonthReport, 'days' | 'cuadre' |
   };
   const cuadreRows = perDay(report.cuadre.rows);
   const damageRows = perDay(report.damages.rows);
+  const cashRows = perDay(report.cash.rows);
   const weeks: MermaCalendarWeek[] = [];
   for (const entry of report.days) {
     const weekday = (new Date(entry.day + 'T12:00:00Z').getUTCDay() + 6) % 7;
@@ -118,9 +125,11 @@ export function mermaCalendar(report: Pick<MermaMonthReport, 'days' | 'cuadre' |
       ...entry,
       cuadreRows: cuadreRows.get(entry.day) ?? 0,
       damageRows: damageRows.get(entry.day) ?? 0,
+      cashRows: cashRows.get(entry.day) ?? 0,
     };
     add(week, entry.cuadre);
     add(week, entry.damages);
+    add(week, entry.cash);
   }
   return weeks;
 }
@@ -217,9 +226,10 @@ export function mermaMonthReport(state: State, month: string): MermaMonthReport 
   const days = new Map<string, MermaMonthReport['days'][number]>();
   if (/^\d{4}-\d{2}$/.test(month))
     for (let day = `${month}-01`; day.startsWith(month); day = addDays(day, 1))
-      days.set(day, { day, cuadre: zero(), damages: zero() });
+      days.set(day, { day, cuadre: zero(), damages: zero(), cash: zero() });
   const cuadre: MermaMonthReport['cuadre'] = { ...zero(), rows: [], cups: 0, others: 0 };
   const damages: MermaMonthReport['damages'] = { ...zero(), rows: [], cases: 0 };
+  const cashLosses: MermaMonthReport['cash'] = { ...zero(), rows: [] };
   const types = new Map<string, MermaTypeRow & { ids: Set<string>; rank: number }>();
   const damageCases = new Set<string>();
   let estimated = 0,
@@ -273,7 +283,31 @@ export function mermaMonthReport(state: State, month: string): MermaMonthReport 
     type.cases = type.ids.size;
     add(type, { sale, cost });
     types.set(origin, type);
-    if (cash) continue;
+    if (cash) {
+      // MR-24: la plata que faltó suma en el total y sale en el calendario, con una sola medida.
+      const row: MermaReportRow = {
+        id: request.id,
+        article: 'cash',
+        name: 'Efectivo',
+        quantity,
+        unit: '',
+        day,
+        at: mermaDate(state, request),
+        shiftId: loss.shiftId,
+        open: loss.state === 'open' || loss.state === 'partial',
+        reason: '',
+        sale,
+        cost,
+        costMissing: false,
+        costNotes: [],
+        cash: true,
+      };
+      cashLosses.rows.push(row);
+      add(cashLosses, row);
+      const bucket = days.get(day);
+      if (bucket) add(bucket.cash, row);
+      continue;
+    }
     const notes = costNotes(loss, name);
     const lacksCost = notes.some((entry) => entry.source === 'missing');
     if (lacksCost) missing++;
@@ -316,15 +350,20 @@ export function mermaMonthReport(state: State, month: string): MermaMonthReport 
     a.day.localeCompare(b.day) || a.at.localeCompare(b.at);
   cuadre.rows.sort(chronological);
   damages.rows.sort(chronological);
+  cashLosses.rows.sort(chronological);
   const sales = summarizeSales(
     state.orders.filter((order) => isSale(order) && recordBusinessDate(state, order).slice(0, 7) === month),
   ).amount;
   return {
     month,
-    total: { sale: cuadre.sale + damages.sale, cost: cuadre.cost + damages.cost },
+    total: {
+      sale: cuadre.sale + damages.sale + cashLosses.sale,
+      cost: cuadre.cost + damages.cost + cashLosses.cost,
+    },
     sales,
     cuadre,
     damages,
+    cash: cashLosses,
     days: [...days.values()],
     types: [...types.values()]
       .sort((a, b) => a.rank - b.rank || a.origin.localeCompare(b.origin, 'es'))
