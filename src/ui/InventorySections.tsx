@@ -1,12 +1,14 @@
 import { PurchaseOrderPanel } from './PurchaseOrderPanel.tsx';
 import { V5InventorySettings } from './V5InventorySettings.tsx';
 import { RecipeMatrix } from './RecipeMatrix.tsx';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../lib/store.tsx';
 import { V4Stock } from './V4Stock.tsx';
-import { CandyPackages, LiquidPerformancePanel } from './V5Inventory.tsx';
+import { CandyPackages } from './V5Inventory.tsx';
 import { InventoryLossReports } from './V4Mermas.tsx';
+import { LiquidAlerts } from './LiquidAlerts.tsx';
 import { MermaMonthReport } from './MermaMonthReport.tsx';
+import { YieldReport } from './YieldReport.tsx';
 import { OpeningHistory } from './OpeningVoids.tsx';
 import { Panel, date } from './components.tsx';
 import { presentations } from '../domain/v5-inventory.ts';
@@ -26,15 +28,14 @@ const subTabs = [
   ['cups', 'Vasos y envases'],
   ['supplies', 'Insumos'],
 ] as const;
+// «Mermas y rendimiento» se parte en dos para que cada pantalla sea corta.
+const lossViews = [
+  ['mermas', 'Mermas'],
+  ['rendimiento', 'Rendimiento'],
+] as const;
 
-export function InventorySections({
-  onCorrect,
-  report,
-}: {
-  onCorrect: () => void;
-  report: (section: string) => ReactNode;
-}) {
-  const { actor, state } = useApp().data!,
+export function InventorySections({ onCorrect }: { onCorrect: () => void }) {
+  const { actor } = useApp().data!,
     key = `dexter:inventory:${actor.branchId ?? 'principal'}:${actor.id}`;
   const requestedReport = () => new URLSearchParams(window.location.hash.split('?')[1]).get('informe');
   const read = (suffix: string, allowed: readonly (readonly [string, string])[], fallback: string) => {
@@ -46,22 +47,33 @@ export function InventorySections({
     }
   };
   const [tab, setTab] = useState(() => (requestedReport() ? 'loss' : read('', tabs, 'openings'))),
-    [sub, setSub] = useState(() => read(':sub', subTabs, 'liquid'));
+    [sub, setSub] = useState(() => read(':sub', subTabs, 'liquid')),
+    [lossView, setLossView] = useState<(typeof lossViews)[number][0]>('mermas'),
+    [reportRequests, setReportRequests] = useState(0);
   useEffect(() => {
     const focusReport = () => {
       const report = requestedReport();
       if (!report || !['correcciones', 'reportadas', 'diferencias'].includes(report)) return;
       setTab('loss');
-      requestAnimationFrame(() => {
-        const section = document.getElementById(report);
-        section?.focus({ preventScroll: true });
-        section?.scrollIntoView({ block: 'start' });
-      });
+      // Los tres informes viven en «Mermas».
+      setLossView('mermas');
+      setReportRequests((count) => count + 1);
     };
     focusReport();
     window.addEventListener('hashchange', focusReport);
     return () => window.removeEventListener('hashchange', focusReport);
   }, []);
+  // El foco va después de pintar: si se estaba en «Rendimiento», el informe apenas aparece con este cambio.
+  useEffect(() => {
+    if (!reportRequests) return;
+    const report = requestedReport();
+    const frame = requestAnimationFrame(() => {
+      const section = report ? document.getElementById(report) : null;
+      section?.focus({ preventScroll: true });
+      section?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [reportRequests]);
   const select = (value: string, isSub = false) => {
     if (isSub) setSub(value);
     else setTab(value);
@@ -115,11 +127,31 @@ export function InventorySections({
         )}
         {tab === 'loss' && (
           <>
-            <MermaMonthReport />
-            {report('liquid')}
-            <LiquidPerformancePanel state={state} />
-            <InventoryLossReports />
-            <TankReadingHistory />
+            <div className="segmented loss-view" role="group" aria-label="Qué ver">
+              {lossViews.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={lossView === id ? 'active' : ''}
+                  aria-pressed={lossView === id}
+                  onClick={() => setLossView(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {lossView === 'mermas' ? (
+              <>
+                <MermaMonthReport />
+                <InventoryLossReports />
+              </>
+            ) : (
+              <div className="page-stack">
+                <YieldReport />
+                <LiquidAlerts />
+                <TankReadingHistory />
+              </div>
+            )}
           </>
         )}
       </div>

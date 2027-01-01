@@ -18,9 +18,6 @@ import type { Request, Shift } from '../domain/types.ts';
 import { useApp } from '../lib/store.tsx';
 import { Badge, Empty, FieldsForm, Modal, Panel, Stat, date, money, type Field } from './components.tsx';
 import { EvidenceButton } from './EvidenceButton.tsx';
-import { LiquidFortnightReport } from './LiquidFortnightReport.tsx';
-import { LiquidAlerts } from './LiquidAlerts.tsx';
-import { PerformanceReport } from './PerformanceReport.tsx';
 import { ReceiptReviewCard } from './ReceiptReviewCard.tsx';
 import { ReportedLossTime } from './ReportLoss.tsx';
 
@@ -798,6 +795,9 @@ export function V4Mermas() {
   );
 }
 
+// Lo que no cuadra del líquido ya no va aquí: se compara por sabor en «Rendimiento».
+const LIQUID_ELSEWHERE = 'El líquido se mira en Rendimiento.';
+
 export function InventoryLossReports() {
   const { state } = useApp().data!;
   const names = new Map(articles(state).map((item) => [item.id, item.name]));
@@ -825,10 +825,9 @@ export function InventoryLossReports() {
           state.bags.some((bag) => bag.source === 'count' && bag.openedAt === movement.at)),
     )
     .filter((row) => /^(sealed_bag|candy_pack|package):/.test(row.article));
+  const candyLosses = state.requests.filter((r) => r.merma?.type === 'Dulces' && currentMerma(state, r));
   return (
     <div className="page-stack">
-      <LiquidAlerts />
-      <PerformanceReport />
       <div id="correcciones" tabIndex={-1}>
         <Panel title="Correcciones de bolsas y paquetes">
           {corrections.length ? (
@@ -886,14 +885,18 @@ export function InventoryLossReports() {
       </div>
       <div id="diferencias" tabIndex={-1}>
         <Panel title="Lo que no cuadra">
-          <LiquidFortnightReport state={state} />
-          {state.requests
-            .filter((r) => r.merma?.type === 'Dulces' && currentMerma(state, r))
-            .map((r) => (
-              <p key={r.id}>
-                {names.get(r.merma!.article)} · {amountText(lostQuantity(r))} · {date(r.at)}
-              </p>
-            ))}
+          {candyLosses.length ? (
+            <div className="panel-copy">
+              {candyLosses.map((r) => (
+                <p key={r.id}>
+                  {names.get(r.merma!.article)} · {amountText(lostQuantity(r))} · {date(r.at)}
+                </p>
+              ))}
+              <p>{LIQUID_ELSEWHERE}</p>
+            </div>
+          ) : (
+            <Empty title="Sin diferencias de dulces" description={LIQUID_ELSEWHERE} />
+          )}
         </Panel>
       </div>
     </div>

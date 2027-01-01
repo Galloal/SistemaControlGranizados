@@ -3283,32 +3283,9 @@ dd {
   font-size: 12px;
   margin-top: 12px;
 }
-.inventory-disclosure > summary {
-  padding: 16px 22px;
-  color: var(--ink);
-}
-.inventory-disclosure > summary strong {
-  font-size: 14px;
-}
-.inventory-disclosure > summary small {
-  display: block;
-  padding: 4px 0 0 17px;
-}
-.inventory-disclosure[open] > summary {
-  border-bottom: 1px solid var(--line);
-}
-.inventory-discrepancies > p,
-.inventory-table-note,
-.inventory-fortnight > p {
+.inventory-discrepancies > p {
   padding: 12px 22px;
   font-size: 12px;
-}
-.inventory-fortnight > .field {
-  margin: 12px 22px 0;
-  max-width: 220px;
-}
-.inventory-bag-difference {
-  display: block;
 }
 pre {
   white-space: pre-wrap;
@@ -4776,5 +4753,397 @@ td > .flavor-photo-badge {
     padding: 14px 0 0;
     border-top: 1px solid var(--line);
     border-left: 0;
+  }
+}
+
+/* Rendimiento · Inventario › Mermas y rendimiento */
+.loss-view {
+  display: flex;
+  width: fit-content;
+  margin-bottom: 16px;
+}
+.yield-periods {
+  flex-wrap: wrap;
+}
+/* Lo que cambia con el ancho se decide por el ancho del informe, no de la ventana: el menú lateral le quita espacio. */
+.yield-report {
+  container: yield / inline-size;
+}
+.yield-report .stats-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.yield-summary {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.yield-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 18px 24px;
+  align-items: start;
+}
+/* Nombre, barra y resultado: las tres columnas son las mismas en todas las filas. */
+.yield-chart {
+  display: grid;
+  grid-template-columns: fit-content(11em) minmax(0, 1fr) max-content;
+  column-gap: 14px;
+}
+.yield-axis,
+.yield-row {
+  display: grid;
+  /* Donde no hay subgrid, tres columnas fijas. */
+  grid-template-columns: minmax(0, 10.5em) minmax(0, 1fr) minmax(0, 11em);
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  column-gap: 14px;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.yield-axis .ticks {
+  position: relative;
+  grid-column: 2;
+  height: 20px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.yield-axis .ticks span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.yield-row {
+  min-height: 44px;
+  padding-block: 7px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+.yield-row:hover {
+  background: #f8faf5;
+}
+.yield-row[aria-pressed='true'] {
+  background: #f1f4ee;
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+.yield-row .name {
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.yield-row .value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* La pista va de −3 a +3 bolsas: una raya fina en cada punta, la franja de la tolerancia y el cero. */
+.yield-track {
+  position: relative;
+  height: 28px;
+  border-inline: 1px solid var(--line);
+}
+.yield-track i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.yield-track .band {
+  background: #183b3f12;
+}
+.yield-track .zero {
+  left: 50%;
+  width: 1px;
+  margin-left: -0.5px;
+  background: #8b9a95;
+}
+.yield-track .bar {
+  top: 8px;
+  bottom: 8px;
+  min-width: 3px;
+  background: #97a6a1;
+}
+.yield-track .bar.up {
+  border-radius: 0 4px 4px 0;
+}
+.yield-track .bar.down {
+  border-radius: 4px 0 0 4px;
+}
+.yield-track .bar.more {
+  background: var(--merma-cuadre);
+}
+.yield-track .bar.less {
+  background: var(--merma-damage);
+}
+/* Pasa de la escala: la punta queda recta, pegada al borde. */
+.yield-track .bar.clipped {
+  border-radius: 0;
+}
+.merma-report-legend i.band {
+  width: 20px;
+  background: #183b3f1f;
+}
+.merma-report-legend i.app {
+  width: 2px;
+  height: 12px;
+  margin-inline: 4px 10px;
+  border-radius: 0;
+  background: var(--ink);
+  vertical-align: middle;
+}
+.yield-detail {
+  min-width: 0;
+  padding-left: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px 28px;
+  border-left: 1px solid var(--line);
+}
+.yield-detail h4 {
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--ink);
+}
+.yield-detail h5 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.7;
+}
+.yield-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.yield-result strong {
+  font-weight: 700;
+}
+.yield-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+.yield-facts > div,
+.yield-weeks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.yield-facts dt {
+  color: var(--muted);
+}
+.yield-facts dd {
+  color: var(--ink);
+  font-weight: 600;
+}
+.yield-weeks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: #5d6d69;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.yield-weeks li > span:last-child {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+}
+.yield-weeks li[aria-current] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.yield-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: 18px 28px;
+  align-items: start;
+}
+.yield-history {
+  max-width: 44rem;
+  table-layout: fixed;
+}
+.yield-history th,
+.yield-history td {
+  padding: 9px 0 9px 14px;
+  vertical-align: middle;
+}
+.yield-history th {
+  background: none;
+  white-space: normal;
+}
+.yield-history thead th {
+  vertical-align: bottom;
+}
+.yield-history th[scope='row'] {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.yield-history tr:last-child > th {
+  border-bottom: 0;
+}
+.yield-history th:first-child {
+  width: 32%;
+  padding-left: 0;
+}
+.yield-history .bags {
+  width: 8em;
+}
+.yield-history .v {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.yield-history .per {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.yield-history .meter {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.yield-history .meter i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ink);
+}
+.yield-history .meter b {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--paper);
+}
+.yield-history tfoot th,
+.yield-history tfoot td {
+  border-top: 1px solid var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+}
+/* Los títulos de las columnas bajan de renglón para que la tabla quepa en el teléfono. */
+.yield-candy th,
+.yield-candy th.v {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.yield-candy th:first-child,
+.yield-candy td:first-child {
+  width: auto;
+  overflow-wrap: break-word;
+}
+.yield-candy-detail > summary {
+  width: fit-content;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.yield-candy-detail[open] > summary {
+  margin-bottom: 12px;
+}
+.yield-candy-detail > div + div {
+  margin-top: 16px;
+}
+.yield-candy-detail h4 {
+  color: var(--ink);
+  font-size: 13px;
+}
+@media (max-width: 650px) {
+  .segmented.yield-periods {
+    justify-content: flex-start;
+    overflow-x: visible;
+  }
+}
+/* Sin sitio para el detalle al lado: baja, y reparte sus dos partes en dos columnas. */
+@container yield (max-width: 780px) {
+  .yield-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .yield-detail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 14px 0 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+@container yield (max-width: 640px) {
+  .yield-report .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container yield (max-width: 520px) {
+  .yield-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* En el teléfono el nombre y el resultado van arriba y la barra ocupa todo el ancho debajo. */
+  .yield-chart {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .yield-axis,
+  .yield-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 12px;
+    padding-inline: 6px;
+  }
+  .yield-axis .ticks,
+  .yield-row .yield-track {
+    grid-column: 1 / -1;
+  }
+  .yield-row .yield-track {
+    grid-row: 2;
+    height: 20px;
+  }
+  .yield-track .bar {
+    top: 5px;
+    bottom: 5px;
+  }
+  /* El resultado queda pegado a la derecha; si la etiqueta no cabe al lado, baja. */
+  .yield-row .value {
+    flex-flow: row-reverse wrap;
+    align-items: center;
+    gap: 3px 8px;
+  }
+  .yield-history th:first-child {
+    width: 38%;
+  }
+  .yield-history .bags {
+    width: 6.5em;
+  }
+  /* Sin sitio para la barra, tampoco va su leyenda. */
+  .yield-history .meter,
+  .yield-app-legend {
+    display: none;
+  }
+  /* Columnas más juntas: la tabla de dulces cabe en un teléfono de 360 px. */
+  .yield-candy th:not(:first-child),
+  .yield-candy td:not(:first-child) {
+    padding-left: 8px;
   }
 }

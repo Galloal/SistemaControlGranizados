@@ -195,6 +195,11 @@ test('admin: filtros de aperturas, pestañas persistentes y revisión de la anul
   await expect(page.locator('.opening-history-row')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Anulación pendiente', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Mermas y rendimiento', exact: true }).click();
+  // Las lecturas de tanques van en «Rendimiento»; la pestaña abre en «Mermas».
+  await page
+    .getByRole('group', { name: 'Qué ver' })
+    .getByRole('button', { name: 'Rendimiento', exact: true })
+    .click();
   await expect(page.getByRole('heading', { name: 'Lecturas de tanques', exact: true })).toBeVisible();
   await page.screenshot({ path: '.local/v63-admin-' + test.info().project.name + '.png', fullPage: true });
   await page.reload();

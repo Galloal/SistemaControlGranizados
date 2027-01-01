@@ -6,229 +6,18 @@ import { OpenBagDialog } from './OpenBagDialog.tsx';
 import { candies } from '../domain/v4-catalog.ts';
 import { supplies } from '../domain/supplies.ts';
 import { AddPackages } from './AddPackages.tsx';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Candy, Droplets, PackageOpen, TriangleAlert } from 'lucide-react';
 import { canWork } from '../domain/access.ts';
-import { articles, stockBalances } from '../domain/engine.ts';
+import { articles } from '../domain/engine.ts';
 import { operatingShift } from '../domain/employee-view.ts';
-import { DEFAULT_LIQUID_BAG_WINDOW } from '../domain/initial.ts';
-import { inventoryOpenings, liquidBagInventory } from '../domain/inventory.ts';
-import type { CommandType, Snapshot } from '../domain/types.ts';
+import type { CommandType } from '../domain/types.ts';
 import { useApp } from '../lib/store.tsx';
-import { Empty, FieldsForm, Modal, Panel, date, type Field } from './components.tsx';
-import { LiquidFortnightReport } from './LiquidFortnightReport.tsx';
-
-const amount = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
-const signed = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 6, signDisplay: 'exceptZero' });
-
-function InventoryTable({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: ReactNode;
-}) {
-  return (
-    <details className="panel inventory-disclosure">
-      <summary>
-        <strong>{title}</strong>
-        <small>{description}</small>
-      </summary>
-      {children}
-    </details>
-  );
-}
-
-function AdminInventory({
-  snapshot,
-  onCorrect,
-  section,
-}: {
-  snapshot: Snapshot;
-  onCorrect: () => void;
-  section?: string;
-}) {
-  const [query, setQuery] = useState('');
-  const [group, setGroup] = useState('');
-  const { state, profiles } = snapshot;
-  const settings = state.settings[0];
-  const liquid = liquidBagInventory(state);
-  const balances = stockBalances(state);
-  for (const row of liquid) balances[`liquid:${row.flavorId}`] = row.remaining;
-  const openings = inventoryOpenings(state);
-  const names = new Map(profiles.map((profile) => [profile.id, profile.name]));
-  const window = settings.liquidBagWindow ?? DEFAULT_LIQUID_BAG_WINDOW;
-  const stock = articles(state).filter(
-    (item) => item.id.startsWith(group) && item.name.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-
-  return (
-    <>
-      {!settings.v4Enabled && (
-        <InventoryTable
-          title="Saldos de inventario"
-          description="Consulta las existencias teóricas por artículo."
-        >
-          <div className="table-toolbar">
-            <input
-              className="search"
-              aria-label="Buscar insumo"
-              placeholder="Buscar un insumo…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            <select
-              aria-label="Tipo de inventario"
-              value={group}
-              onChange={(event) => setGroup(event.target.value)}
-            >
-              <option value="">Todos los insumos</option>
-              <option value="sealed_bag:">Bolsas selladas</option>
-              <option value="liquid:">Líquido</option>
-              <option value="cup:">Vasos sueltos</option>
-              <option value="package:">Paquetes</option>
-              <option value="coronita">Coronitas</option>
-            </select>
-            <button className="button small secondary" onClick={onCorrect}>
-              Proponer corrección de inventario
-            </button>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Artículo</th>
-                  <th>Saldo teórico</th>
-                  <th>Unidad</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stock.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <strong>{row.name}</strong>
-                    </td>
-                    <td className={(balances[row.id] ?? 0) < 0 ? 'negative' : ''}>
-                      {amount.format(balances[row.id] ?? 0)}
-                    </td>
-                    <td>{row.unit}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </InventoryTable>
-      )}
-      {(!section || section === 'liquid') && (
-        <InventoryTable
-          title="Líquido por sabor"
-          description={`Consulta el saldo en uso y la diferencia de hasta ${window} bolsas terminadas por sabor.`}
-        >
-          <p className="inventory-table-note">
-            {settings.liquidTolerance === null
-              ? 'Configura la tolerancia para señalar diferencias positivas.'
-              : `Tolerancia configurada ${amount.format(settings.liquidTolerance * 100)} %.`}{' '}
-            Registra cada bolsa al abrirla. La siguiente apertura del mismo sabor da por terminada la bolsa
-            anterior. Las degustaciones cuentan como merma esperada. El cálculo excluye el remanente fijo de
-            la máquina.
-          </p>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Sabor</th>
-                  <th>Saldo de bolsa en uso</th>
-                  <th>Bolsas terminadas</th>
-                  <th>Onzas servidas</th>
-                  <th>Merma esperada por degustaciones</th>
-                  <th>Diferencia acumulada</th>
-                </tr>
-              </thead>
-              <tbody>
-                {liquid.map((row) => (
-                  <tr key={row.flavorId}>
-                    <td>
-                      <strong>{row.name}</strong>
-                    </td>
-                    <td>{amount.format(row.remaining)} oz</td>
-                    <td>
-                      {row.completed.length}
-                      {row.completed.map((bag) => (
-                        <small className="inventory-bag-difference" key={bag.id}>
-                          {date(bag.openedAt)} · {amount.format(bag.ounces)} oz · Diferencia{' '}
-                          {signed.format(bag.difference)} oz
-                        </small>
-                      ))}
-                    </td>
-                    <td>{amount.format(row.completed.reduce((sum, bag) => sum + bag.served, 0))} oz</td>
-                    <td>{amount.format(row.completed.reduce((sum, bag) => sum + bag.tastings, 0))} oz</td>
-                    <td>{signed.format(row.difference)} oz</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </InventoryTable>
-      )}
-      {(!section || section === 'history') && (
-        <InventoryTable
-          title="Historial de aperturas"
-          description="Consulta qué se abrió, quién lo registró y a qué turno pertenece."
-        >
-          {openings.length ? (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Insumo</th>
-                    <th>Registró</th>
-                    <th>Turno</th>
-                    <th>Fecha y hora de apertura</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {openings.map((item) => (
-                    <tr key={item.id}>
-                      <td>
-                        <strong>
-                          {item.kind} · {item.article}
-                        </strong>
-                      </td>
-                      <td>{names.get(item.by) ?? item.by}</td>
-                      <td>
-                        {item.shift
-                          ? `${date(item.shift.openedAt)} · ${names.get(item.shift.cashierId) ?? 'Caja'}`
-                          : 'Sin turno vinculado'}
-                      </td>
-                      <td>{date(item.openedAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <Empty title="Sin aperturas registradas" />
-          )}
-        </InventoryTable>
-      )}
-      {(!section || section === 'fortnight') && (
-        <InventoryTable
-          title="Merma de líquido por quincena"
-          description="Consulta los saldos y diferencias del histórico por quincena."
-        >
-          <LiquidFortnightReport state={state} />
-        </InventoryTable>
-      )}
-    </>
-  );
-}
+import { FieldsForm, Modal, type Field } from './components.tsx';
 
 export function Inventory() {
   const app = useApp();
-  const snapshot = app.data!;
-  const { state, actor } = snapshot;
+  const { state, actor } = app.data!;
   const admin = actor.role === 'admin';
   const active = operatingShift(state);
   const canRecord =
@@ -353,13 +142,7 @@ export function Inventory() {
       {!admin && <OpeningHistory shiftOnly />}
       {admin && (
         <>
-          <InventorySections
-            key={actor.id + actor.branchId}
-            onCorrect={proposeCorrection}
-            report={(section) => (
-              <AdminInventory snapshot={snapshot} onCorrect={proposeCorrection} section={section} />
-            )}
-          />
+          <InventorySections key={actor.id + actor.branchId} onCorrect={proposeCorrection} />
         </>
       )}
       {candyOpen && <CandyOpeningDialog onClose={() => setCandyOpen(false)} />}

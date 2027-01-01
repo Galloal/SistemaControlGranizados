@@ -14,7 +14,6 @@ import {
 } from '../domain/v5-inventory.ts';
 import { stockBalances } from '../domain/engine.ts';
 import { candies } from '../domain/v4-catalog.ts';
-import { liquidPerformance } from '../domain/liquid.ts';
 import { hasPermission } from '../domain/access.ts';
 import type { Count, GlobalAuditReview, Request, Shift } from '../domain/types.ts';
 import type { MachineConfig } from '../domain/v5-inventory.ts';
@@ -693,59 +692,7 @@ export function CandyPackages({ reportsOnly = false }: { reportsOnly?: boolean }
             </div>
           </details>
         )}
-        {!reportsOnly && actor.role === 'admin' && state.settings[0].v5?.activatedAt && (
-          <LiquidPerformancePanel state={state} />
-        )}
       </Panel>
     </>
-  );
-}
-
-export function LiquidPerformancePanel({ state }: { state: import('../domain/types.ts').State }) {
-  const rows = liquidPerformance(state);
-  return (
-    <details>
-      <summary>Rendimiento de bolsas</summary>
-      <p>
-        Histórico por sabor desde la activación. Los intervalos limpios solo usan aperturas manuales no
-        anuladas, de “Debajo del mínimo” a “Debajo del mínimo”, sin cruzar arqueos ni correcciones.
-      </p>
-      {rows.length ? (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Sabor</th>
-                <th>Bolsas abiertas</th>
-                <th>Registradas en conteo</th>
-                <th>Onzas vendidas</th>
-                <th>Onzas por bolsa</th>
-                <th>Intervalos limpios</th>
-                <th>Teórico</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.flavorId}>
-                  <th>{row.name}</th>
-                  <td>{row.openedBags}</td>
-                  <td>{row.countOpenedBags}</td>
-                  <td>{row.sold.toFixed(2)} oz</td>
-                  <td>{row.ouncesPerBag === null ? '—' : row.ouncesPerBag.toFixed(2) + ' oz'}</td>
-                  <td>
-                    {row.cleanIntervals.length
-                      ? `${row.cleanIntervals.length} · ${row.cleanOuncesPerBag.toFixed(2)} oz`
-                      : '—'}
-                  </td>
-                  <td>{row.theoreticalOunces.toFixed(2)} oz</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p>Sin aperturas de bolsas desde la activación.</p>
-      )}
-    </details>
   );
 }
