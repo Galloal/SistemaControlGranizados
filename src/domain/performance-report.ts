@@ -2,7 +2,14 @@ import { countsOutsideRejectedShifts } from './effective-counts.ts';
 import { effectiveOpeningMovements } from './opening-void.ts';
 import { recordBusinessDate } from './operating-day.ts';
 import type { Count, State, StockMovement } from './types.ts';
-import { machines, isGlobalCountApproved, presentations as getPresentations } from './v5-inventory.ts';
+import {
+  machines,
+  isGlobalCountApproved,
+  netBagOunces,
+  presentations as getPresentations,
+  recipeLiquid,
+  REFERENCE_CUP_OUNCES,
+} from './v5-inventory.ts';
 import { legacyTankReading } from './tank-levels.ts';
 import { businessDay, periodStart } from './business-date.ts';
 import { countProcessIds } from './count-process.ts';
@@ -24,6 +31,8 @@ export interface LiquidInterval {
   final: number;
   bags: number;
   sold: number;
+  /** Lo vendido en onzas del vaso. Con LQ-08 `sold` es el líquido que descontó la venta. */
+  nominal: number;
   tastings: number;
   explained: number;
   unexplained: number;
@@ -56,10 +65,35 @@ function after(state: State, m: StockMovement, r: Reading) {
   if (Date.parse(at) !== Date.parse(r.at)) return Date.parse(at) > Date.parse(r.at);
   return r.beforeBag || !r.stockEventIds.has(m.eventId);
 }
+/**
+ * Onzas del vaso por cada onza de líquido que descontó una venta. Con LQ-08 la venta descuenta el líquido
+ * que de verdad gasta el vaso y lo guarda en la línea; el rendimiento se mide contra las onzas del vaso.
+ * Todo movimiento de venta lleva el pedido en `referenceId`.
+ */
+function nominalFactors(state: State) {
+  const orders = new Map(state.orders.map((order) => [order.id, order]));
+  const factors = new Map<string, number>();
+  return (movement: StockMovement) => {
+    let factor = factors.get(movement.referenceId);
+    if (factor === undefined) {
+      let nominal = 0,
+        liquid = 0;
+      for (const line of orders.get(movement.referenceId)?.lines ?? [])
+        if (line.recipe) {
+          nominal += line.recipe.ounces * line.quantity;
+          liquid += recipeLiquid(line.recipe) * line.quantity;
+        }
+      factor = liquid > 0 ? nominal / liquid : 1;
+      factors.set(movement.referenceId, factor);
+    }
+    return factor;
+  };
+}
 export function liquidIntervals(state: State): LiquidInterval[] {
   const activated = state.settings[0].v5?.activatedAt;
   if (!activated) return [];
   const result: LiquidInterval[] = [];
+  const nominalFactor = nominalFactors(state);
   const counts = countsOutsideRejectedShifts(state);
   for (const flavor of state.flavors) {
     const article = 'liquid:' + flavor.id,
@@ -165,6 +199,9 @@ export function liquidIntervals(state: State): LiquidInterval[] {
           Date.parse(b.openedAt) < Date.parse(last.at),
       ).length;
       const sold = -sum(SOLD),
+        nominal = -window
+          .filter((m) => SOLD.has(m.reason))
+          .reduce((n, m) => n + m.quantity * nominalFactor(m), 0),
         tastings = -sum(new Set(['tasting', 'tasting_correction'])),
         explained = -sum(new Set(['reported_loss', 'approved_damage']));
       const removed = first.ounces + entered - last.ounces;
@@ -177,6 +214,7 @@ export function liquidIntervals(state: State): LiquidInterval[] {
         final: last.ounces,
         bags,
         sold,
+        nominal,
         tastings,
         explained,
         removed,
@@ -243,6 +281,93 @@ export function liquidPerformanceReport(state: State, day: string, period = 'wee
     perBag: r.bags ? r.unexplained / r.bags : null,
     percent: r.removed > 0 ? (r.unexplained / r.removed) * 100 : null,
   }));
+}
+/** RD-02, provisional: bolsas de más o de menos contra el histórico desde las que un período se sale de lo normal. */
+export const YIELD_TOLERANCE_BAGS = 1.5;
+/** Con menos bolsas gastadas el histórico todavía no dice cuánto rinde un sabor. */
+export const YIELD_MIN_BAGS = 3;
+
+export interface YieldPeriod {
+  /** Primer día del período: el lunes de la semana o el día 1 del mes. */
+  start: string;
+  /** Vasos de 16 oz vendidos en el período. */
+  cups: number;
+  /** Bolsas que gastó. */
+  bags: number;
+  /** Bolsas que debía gastar con el histórico del sabor. Sin histórico no hay con qué comparar. */
+  expected: number | null;
+  /** Bolsas de más (+) o de menos (−) contra el histórico. */
+  difference: number | null;
+  /** Se salió de la tolerancia. */
+  outside: boolean;
+}
+export interface YieldRow {
+  flavorId: string;
+  name: string;
+  /** Histórico: todo lo medido desde que se activó el inventario. */
+  cups: number;
+  bags: number;
+  /** Vasos de 16 oz que rinde una bolsa. Sin valor: todavía hay pocas bolsas medidas. */
+  perBag: number | null;
+  weeks: YieldPeriod[];
+  months: YieldPeriod[];
+}
+
+/**
+ * RD-01 y RD-02: cuánto rinde una bolsa de cada sabor, en vasos de 16 oz, con todo el histórico; y cada
+ * semana y cada mes contra ese histórico, en bolsas de más o de menos. La semana no se mide en vasos por
+ * bolsa: con pocas bolsas ese número brinca solo (una bolsa abierta el domingo cambia todo).
+ *
+ * Una bolsa es lo que entra al tanque al abrirla. Lo gastado es lo que salió del tanque entre dos
+ * lecturas, menos las pérdidas reportadas y las degustaciones.
+ */
+export function liquidYield(state: State): { rows: YieldRow[]; total: YieldRow; tolerance: number } {
+  const bag = netBagOunces(state);
+  const intervals = liquidIntervals(state);
+  const measure = (list: LiquidInterval[]) => ({
+    cups: list.reduce((n, i) => n + i.nominal, 0) / REFERENCE_CUP_OUNCES,
+    bags: list.reduce((n, i) => n + i.removed - i.explained - i.tastings, 0) / bag,
+  });
+  const row = (flavorId: string, name: string, own: LiquidInterval[]): YieldRow => {
+    const history = measure(own);
+    const perBag = history.bags >= YIELD_MIN_BAGS && history.cups > 0 ? history.cups / history.bags : null;
+    const periods = (period: 'week' | 'month') => {
+      const groups = new Map<string, LiquidInterval[]>();
+      for (const interval of own) {
+        const start = periodStart(interval.businessDate, period);
+        groups.set(start, [...(groups.get(start) ?? []), interval]);
+      }
+      return [...groups]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([start, list]): YieldPeriod => {
+          const { cups, bags } = measure(list);
+          const expected = perBag === null ? null : cups / perBag;
+          const difference = expected === null ? null : bags - expected;
+          return {
+            start,
+            cups,
+            bags,
+            expected,
+            difference,
+            outside: difference !== null && Math.abs(difference) > YIELD_TOLERANCE_BAGS,
+          };
+        });
+    };
+    return { flavorId, name, ...history, perBag, weeks: periods('week'), months: periods('month') };
+  };
+  return {
+    rows: state.flavors
+      .filter((flavor) => intervals.some((interval) => interval.flavorId === flavor.id))
+      .map((flavor) =>
+        row(
+          flavor.id,
+          flavor.name,
+          intervals.filter((interval) => interval.flavorId === flavor.id),
+        ),
+      ),
+    total: row('total', 'Todos los sabores', intervals),
+    tolerance: YIELD_TOLERANCE_BAGS,
+  };
 }
 export function candyPerformance(state: State) {
   const from = state.settings[0].v5?.activatedAt;
