@@ -130,8 +130,11 @@ test('el calendario de Mermas marca el día del daño y al tocarlo muestra qué 
   await marked.click();
   await expect(marked).toHaveAttribute('aria-pressed', 'true');
 
-  // Cabe en la pantalla sin moverla de lado.
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
-  ).toBeLessThanOrEqual(0);
+  // Cabe en la pantalla sin moverla de lado, también en una tablet.
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(detail.getByRole('heading', { name: title })).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
 });

@@ -292,9 +292,7 @@ export function MermaMonthReport() {
               costo.
             </p>
             <p className="merma-report-note">
-              Merma es lo que se pierde: lo que faltó en el cuadre de un turno y los daños reportados con su
-              causa. Las dos medidas van siempre juntas: lo que faltó se mide a precio de venta y a costo; un
-              daño vale su costo de mercancía en las dos.
+              Lo que faltó en el cuadre se mide a precio de venta y a costo; un daño vale su costo en las dos.
             </p>
             <div className="stats-grid">
               <Stat label="A precio de venta" value={money(total.sale)} note={share(total.sale)} />
@@ -341,9 +339,7 @@ export function MermaMonthReport() {
                   ))}
                 </div>
               </div>
-              <p className="merma-report-note">
-                Cada cuadro es un día y cada fila una semana. Toca un día con color para ver qué pasó.
-              </p>
+              <p className="merma-report-note">Toca un día con color para ver qué pasó.</p>
               <div className="merma-calendar-layout">
                 <div className="merma-report-block">
                   <div className="merma-calendar">
@@ -461,7 +457,6 @@ export function MermaMonthReport() {
             <div className="merma-report-lists">
               <section className="merma-report-block">
                 <h3>Faltó en el cuadre</h3>
-                <p className="merma-report-note">Va ligado al turno y al día.</p>
                 {cuadre.rows.length ? (
                   <MeasureTable label="Artículo">
                     {cuadre.rows.map((row) => {
@@ -485,15 +480,11 @@ export function MermaMonthReport() {
                   <p className="merma-report-note">Nada faltó en el cuadre este mes.</p>
                 )}
                 <p className="merma-report-note">
-                  En venta, un vaso que no aparece vale lo de un granizado con licor de ese tamaño; una bolsa
-                  sellada, los vasos que habría dado. Su costo es el vaso, el líquido y los dulces.
+                  En venta, un vaso vale un granizado con licor de su tamaño, y una bolsa, los vasos que da.
                 </p>
               </section>
               <section className="merma-report-block">
                 <h3>Daños reportados</h3>
-                <p className="merma-report-note">
-                  Con su causa. Un daño vale su costo de mercancía en las dos medidas: vaso, líquido y dulces.
-                </p>
                 {damages.rows.length ? (
                   <MeasureTable label="Artículo">
                     {damages.rows.map((row) => (
@@ -527,10 +518,7 @@ export function MermaMonthReport() {
               ))}
             </MeasureTable>
             {report.types.some((type) => type.cash) && (
-              <p className="merma-report-note">
-                El faltante de efectivo va aparte: vale lo mismo en las dos medidas y no suma en el total de
-                mermas.
-              </p>
+              <p className="merma-report-note">El faltante de efectivo va aparte y no suma en el total.</p>
             )}
           </section>
         )}
