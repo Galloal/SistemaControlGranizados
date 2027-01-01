@@ -43,9 +43,20 @@ const SOLD = new Set([
   'delivery',
   'replacement_delivery',
   'closing_sale',
+  // Cambio de tamaño o sabor aplicado en un cierre: devuelve las onzas del tamaño registrado y saca las
+  // del que de verdad salió.
+  'closing_product_change',
+  // Venta anulada en un cierre: devuelve su líquido, como `void_return`.
+  'closing_void',
   'recipe_correction',
   'void_return',
 ]);
+/**
+ * Líquido que ya tiene explicación: el daño reportado y el del vaso que faltó en un cuadre
+ * (`merma_served`), que ya está valorado como merma. Sin este último el mismo vaso se contaría dos
+ * veces: en Mermas y como líquido gastado de más.
+ */
+const EXPLAINED = new Set(['reported_loss', 'approved_damage', 'merma_served', 'merma_served_reversed']);
 const CORRECTIONS = new Set([
   'inventory_correction',
   'audit_adjustment',
@@ -203,7 +214,7 @@ export function liquidIntervals(state: State): LiquidInterval[] {
           .filter((m) => SOLD.has(m.reason))
           .reduce((n, m) => n + m.quantity * nominalFactor(m), 0),
         tastings = -sum(new Set(['tasting', 'tasting_correction'])),
-        explained = -sum(new Set(['reported_loss', 'approved_damage']));
+        explained = -sum(EXPLAINED);
       const removed = first.ounces + entered - last.ounces;
       result.push({
         flavorId: flavor.id,

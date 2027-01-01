@@ -140,6 +140,34 @@ it('las pérdidas reportadas y las degustaciones no cuentan como gasto de la ven
   expect(row.weeks[1]).toMatchObject({ bags: near(4) });
 });
 
+it('el cambio de tamaño en un cierre cuenta como venta y el vaso que faltó en el cuadre ya está explicado', () => {
+  const state = ready();
+  const liquid = twoWeeks(state, 4, 5);
+  state.stock.push(
+    move(liquid, -60 * 16, 'delivery', noon('2026-12-09')),
+    move(liquid, -29 * 16 - 12, 'delivery', noon('2026-12-16')),
+    // Un vaso cobrado de 12 oz que salió de 16 oz: el cierre devuelve las 12 y saca las 16.
+    move(liquid, 12, 'closing_product_change', noon('2026-12-16')),
+    move(liquid, -16, 'closing_product_change', noon('2026-12-16')),
+    // Un vaso de 16 oz que faltó en el cuadre: ya es una merma valorada.
+    move(liquid, -16, 'merma_served', noon('2026-12-16')),
+  );
+  const second = liquidIntervals(state)[1];
+  expect(second.sold).toBe(30 * 16);
+  expect(second.explained).toBe(16);
+  const [row] = liquidYield(state).rows;
+  // 90 vasos vendidos; de las 9 bolsas, 16 oz se fueron en el vaso que faltó.
+  expect(row.cups).toBe(90);
+  expect(row.bags).toBeCloseTo(9 - 16 / 200, 6);
+
+  // Si el vaso aparece, la merma se devuelve y deja de explicar ese líquido.
+  state.stock.push(move(liquid, 16, 'merma_served_reversed', noon('2026-12-16')));
+  expect(liquidIntervals(state)[1].explained).toBeCloseTo(0, 6);
+  // Una venta anulada en el cierre devuelve su líquido.
+  state.stock.push(move(liquid, 16, 'closing_void', noon('2026-12-16')));
+  expect(liquidIntervals(state)[1].sold).toBe(29 * 16);
+});
+
 it('con pocas bolsas medidas todavía no hay histórico ni comparación', () => {
   const state = ready();
   const liquid = twoWeeks(state, 1, 1);

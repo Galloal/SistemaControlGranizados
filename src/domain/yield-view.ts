@@ -62,16 +62,20 @@ export interface YieldChoice {
 }
 export const yieldChoiceKey = (choice: YieldChoice) => `${choice.kind}:${choice.start}`;
 
-/** Los períodos que se pueden mirar: las últimas semanas con datos, de la más vieja a la más nueva, y el mes más reciente. */
+/** Meses que se ofrecen: el más reciente con datos y el anterior, para no perder el mes que acaba de cerrar. */
+export const YIELD_MONTHS_OFFERED = 2;
+
+/** Los períodos que se pueden mirar: las últimas semanas con datos y los últimos meses, de lo más viejo a lo más nuevo. */
 export function yieldChoices(rows: YieldRow[]): YieldChoice[] {
   const starts = (key: 'weeks' | 'months') =>
     [...new Set(rows.flatMap((row) => row[key].map((period) => period.start)))].sort();
-  const month = starts('months').at(-1);
   return [
     ...starts('weeks')
       .slice(-YIELD_WEEKS_OFFERED)
       .map((start): YieldChoice => ({ kind: 'week', start, label: weekRangeLabel(start) })),
-    ...(month ? [{ kind: 'month' as const, start: month, label: monthLabel(month) }] : []),
+    ...starts('months')
+      .slice(-YIELD_MONTHS_OFFERED)
+      .map((start): YieldChoice => ({ kind: 'month', start, label: monthLabel(start) })),
   ];
 }
 /** Al entrar se mira la semana más reciente. */

@@ -66,7 +66,7 @@ it('los números van con coma, con un decimal fijo en bolsas y sin «-0»', () =
   expect(candyNumber(-13)).toBe('-13');
 });
 
-it('ofrece las últimas cuatro semanas con datos y el mes más reciente, y abre en la semana más nueva', () => {
+it('ofrece las últimas cuatro semanas con datos y los dos últimos meses, y abre en la semana más nueva', () => {
   const rows = [
     flavor(
       'Mango Biche',
@@ -86,11 +86,14 @@ it('ofrece las últimas cuatro semanas con datos y el mes más reciente, y abre 
     { kind: 'week', start: '2026-12-07', label: '7–13 dic' },
     { kind: 'week', start: '2026-12-14', label: '14–20 dic' },
     { kind: 'week', start: '2026-12-28', label: '28 dic – 3 ene' },
+    // El mes que acaba de cerrar sigue a la mano cuando el nuevo apenas empieza.
+    { kind: 'month', start: '2026-12-01', label: 'Diciembre' },
     { kind: 'month', start: '2027-01-01', label: 'Enero' },
   ]);
   expect(defaultYieldChoice(choices)).toMatchObject({ kind: 'week', start: '2026-12-28' });
   expect(yieldChoiceTitle(choices[1])).toBe('Semana del 7–13 dic');
-  expect(yieldChoiceTitle(choices[4])).toBe('Enero');
+  expect(yieldChoiceTitle(choices[4])).toBe('Diciembre');
+  expect(yieldChoiceTitle(choices[5])).toBe('Enero');
   // Sin lecturas no hay nada que ofrecer.
   expect(yieldChoices([])).toEqual([]);
   expect(defaultYieldChoice([])).toBeUndefined();
