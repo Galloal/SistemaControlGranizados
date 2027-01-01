@@ -4520,6 +4520,7 @@ td > .flavor-photo-badge {
 .merma-report {
   --merma-cuadre: #c2571a;
   --merma-damage: #2370cd;
+  --merma-cash: #1f8a5b;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
@@ -4585,6 +4586,9 @@ td > .flavor-photo-badge {
 }
 .merma-report-legend i.damage {
   background: var(--merma-damage);
+}
+.merma-report-legend i.cash {
+  background: var(--merma-cash);
 }
 .merma-report-legend i.week {
   width: 20px;
@@ -4668,6 +4672,11 @@ td > .flavor-photo-badge {
   border-left-color: var(--merma-damage);
   background: #e0ecfb;
   color: #174a8d;
+}
+.merma-calendar .pill.cash {
+  border-left-color: var(--merma-cash);
+  background: #dff2e8;
+  color: #14573a;
 }
 .merma-calendar .pill b {
   font-weight: 600;
@@ -4755,7 +4764,8 @@ td > .flavor-photo-badge {
   }
   /* En el teléfono no cabe el valor: el color marca el día y el valor sale al tocarlo. */
   .merma-calendar .pill,
-  .merma-calendar .pill.damage {
+  .merma-calendar .pill.damage,
+  .merma-calendar .pill.cash {
     height: 8px;
     padding: 0;
     border: 0;
@@ -4763,6 +4773,9 @@ td > .flavor-photo-badge {
   }
   .merma-calendar .pill.damage {
     background: var(--merma-damage);
+  }
+  .merma-calendar .pill.cash {
+    background: var(--merma-cash);
   }
   .merma-calendar .pill b {
     display: none;

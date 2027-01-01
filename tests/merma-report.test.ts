@@ -169,6 +169,7 @@ it('muestra cada merma con las dos medidas y suma los totales del mes', () => {
     day: DAY,
     cuadre: { sale: 28000 + bag, cost: 38000 },
     damages: { sale: 0, cost: 0 },
+    cash: { sale: 0, cost: 0 },
   });
   expect(report.days.find((day) => day.day === '2026-10-10')).toMatchObject({
     cuadre: { sale: 0, cost: 0 },
@@ -359,7 +360,7 @@ it('MR-23 un granizado que se riega vale su mercancía: vaso, líquido y dulces,
   expect(kept.damages.sale).toBe(kept.damages.cost);
 });
 
-it('deja el faltante de efectivo solo en «Por tipo», con el mismo importe en las dos medidas', () => {
+it('MR-24: la plata que faltó suma en el total y sale en el calendario, igual en las dos medidas', () => {
   const state = ready();
   loss(state, 'cash', { type: 'Efectivo', quantity: 5000, unitCost: 1, saleValue: 1, shiftId: ids.shift });
   // Entregado sin pagar: llega como merma de cierre, pero es plata.
@@ -369,11 +370,51 @@ it('deja el faltante de efectivo solo en «Por tipo», con el mismo importe en l
   expect(report.types).toEqual([
     { origin: 'Faltante de efectivo', cases: 2, cash: true, sale: 19000, cost: 19000 },
   ]);
+  // No es mercancía: no entra al cuadre ni a los daños, ni cuenta como vaso.
   expect(report.cuadre.rows).toEqual([]);
   expect(report.damages.rows).toEqual([]);
-  expect(report.total).toEqual({ sale: 0, cost: 0 });
   expect(report.cuadre).toMatchObject({ cups: 0, others: 0 });
-  expect(report.days.every((day) => !day.cuadre.cost && !day.damages.cost)).toBe(true);
+  // Sí es merma: suma en el total, con el mismo importe en las dos medidas.
+  expect(report.cash).toMatchObject({ sale: 19000, cost: 19000 });
+  expect(report.cash.rows).toMatchObject([
+    {
+      name: 'Efectivo',
+      cash: true,
+      day: DAY,
+      sale: 5000,
+      cost: 5000,
+      shiftId: ids.shift,
+      costMissing: false,
+    },
+    { name: 'Efectivo', cash: true, day: DAY, sale: 14000, cost: 14000 },
+  ]);
+  expect(report.total).toEqual({ sale: 19000, cost: 19000 });
+  expect(report.missing).toBe(0);
+  expect(report.estimated).toBe(0);
+  // Y sale el día en que pasó, aparte del cuadre y de los daños.
+  expect(report.days.find((day) => day.day === DAY)).toEqual({
+    day: DAY,
+    cuadre: { sale: 0, cost: 0 },
+    damages: { sale: 0, cost: 0 },
+    cash: { sale: 19000, cost: 19000 },
+  });
+  const weeks = mermaCalendar(report);
+  const inCalendar = weeks.flatMap((week) => week.days).find((item) => item?.day === DAY);
+  expect(inCalendar).toMatchObject({ cashRows: 2, cuadreRows: 0, damageRows: 0, cash: { cost: 19000 } });
+  expect(weeks.reduce((total, week) => total + week.cost, 0)).toBe(19000);
+
+  // Lo recuperado ya no es merma: si la plata aparece, deja de contar.
+  const found = state.requests.find((request) => request.merma?.quantity === 5000)!.merma!;
+  found.recoveries.push({
+    id: crypto.randomUUID(),
+    by: admin.id,
+    at: NOW,
+    kind: 'cash',
+    amount: 5000,
+    notes: '',
+    quantity: 5000,
+  });
+  expect(mermaMonthReport(state, MONTH).total).toEqual({ sale: 14000, cost: 14000 });
 });
 
 it('deja fuera lo reemplazado, lo recuperado y lo anterior al reinicio de mermas', () => {

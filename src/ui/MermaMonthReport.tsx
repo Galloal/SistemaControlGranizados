@@ -97,9 +97,7 @@ function LossRow({
   return (
     <tr>
       <td>
-        <strong>
-          {row.name} · {quantityText(row)}
-        </strong>
+        <strong>{row.cash ? row.name : `${row.name} · ${quantityText(row)}`}</strong>
         <small>
           {detail}
           {chip && <> {chip}</>}
@@ -180,17 +178,18 @@ export function MermaMonthReport() {
       setValuing(false);
     }
   };
-  const { cuadre, damages, total, sales } = report;
+  const { cuadre, damages, cash, total, sales } = report;
   const label = monthName.format(new Date(month + '-01T12:00:00Z'));
   const share = (value: number) =>
     sales > 0 ? `${number((value / sales) * 100, 1)} % de las ventas` : 'Sin ventas en el mes';
   const dayTotals = report.days.map((day) => ({
     ...day,
-    sale: day.cuadre.sale + day.damages.sale,
-    cost: day.cuadre.cost + day.damages.cost,
+    sale: day.cuadre.sale + day.damages.sale + day.cash.sale,
+    cost: day.cuadre.cost + day.damages.cost + day.cash.cost,
     rows: {
       cuadre: cuadre.rows.filter((row) => row.day === day.day),
       damages: damages.rows.filter((row) => row.day === day.day),
+      cash: cash.rows.filter((row) => row.day === day.day),
     },
   }));
   const peak = dayTotals.reduce((top, day) => (day[measure] > top[measure] ? day : top), dayTotals[0]);
@@ -199,6 +198,13 @@ export function MermaMonthReport() {
     peak && peak[measure] > 0
       ? `El día más alto fue el ${dayText(peak.day)}: ${money(peak[measure])} ${measureLabel}.`
       : `Sin valores ${measureLabel} en este mes.`;
+  const stateChip = (row: MermaReportRow) => (
+    <Badge tone={row.open ? 'orange' : 'neutral'}>{row.open ? 'Sin decidir' : 'Perdido'}</Badge>
+  );
+  const cashDetail = (row: MermaReportRow) => {
+    const shift = row.shiftId ? shifts.get(row.shiftId) : undefined;
+    return shift ? 'Turno ' + turnLabel(shift) : dayText(row.day);
+  };
   const today = operatingDay(state.settings[0]);
   const elapsed = dayTotals.filter((day) => day.day <= today).length;
   const weeklyText =
@@ -207,7 +213,7 @@ export function MermaMonthReport() {
       : '';
   const weekPeak = Math.max(0, ...weeks.map((week) => week[measure]));
   const marked = dayTotals.filter(
-    (day) => day.day <= today && (day.rows.cuadre.length || day.rows.damages.length),
+    (day) => day.day <= today && day.rows.cuadre.length + day.rows.damages.length + day.rows.cash.length > 0,
   );
   const selected =
     marked.find((day) => day.day === picked) ?? marked.find((day) => day.day === peak?.day) ?? marked[0];
@@ -280,7 +286,7 @@ export function MermaMonthReport() {
           />
           <small>{OPERATING_DAY_LABEL}</small>
         </label>
-        {cuadre.rows.length + damages.rows.length === 0 ? (
+        {cuadre.rows.length + damages.rows.length + cash.rows.length === 0 ? (
           <>
             <Empty title={`Sin mermas en ${label}`} />
             {costs}
@@ -312,6 +318,13 @@ export function MermaMonthReport() {
                 value={number(damages.cases)}
                 note={both(damages)}
               />
+              {cash.rows.length > 0 && (
+                <Stat
+                  label="Efectivo que faltó"
+                  value={money(cash.cost)}
+                  note={`${plural(cash.rows.length, 'caso', 'casos')} · igual en las dos medidas`}
+                />
+              )}
             </div>
             {(report.missing > 0 || report.estimated > 0) && (
               <p className="merma-report-note">
@@ -360,7 +373,7 @@ export function MermaMonthReport() {
                                 <span className="number">{dayNumber}</span>
                               </span>
                             );
-                          if (!day.cuadreRows && !day.damageRows)
+                          if (!day.cuadreRows && !day.damageRows && !day.cashRows)
                             return (
                               <span key={weekday} className="day">
                                 <span className="number">{dayNumber}</span>
@@ -374,8 +387,8 @@ export function MermaMonthReport() {
                               className="day"
                               aria-pressed={day.day === selected?.day}
                               aria-label={`${longDayText(day.day)}: ${both({
-                                sale: day.cuadre.sale + day.damages.sale,
-                                cost: day.cuadre.cost + day.damages.cost,
+                                sale: day.cuadre.sale + day.damages.sale + day.cash.sale,
+                                cost: day.cuadre.cost + day.damages.cost + day.cash.cost,
                               })}`}
                               onClick={() => setPicked(day.day)}
                             >
@@ -385,6 +398,9 @@ export function MermaMonthReport() {
                               )}
                               {day.damageRows > 0 && (
                                 <span className="pill damage">{pill(day.damages[measure])}</span>
+                              )}
+                              {day.cashRows > 0 && (
+                                <span className="pill cash">{pill(day.cash[measure])}</span>
                               )}
                             </button>
                           );
@@ -414,6 +430,10 @@ export function MermaMonthReport() {
                     <span>
                       <i aria-hidden="true" className="damage" />
                       Daños reportados
+                    </span>
+                    <span>
+                      <i aria-hidden="true" className="cash" />
+                      Efectivo
                     </span>
                     <span>
                       <i aria-hidden="true" className="week" />
@@ -448,6 +468,9 @@ export function MermaMonthReport() {
                       })}
                       {selected.rows.damages.map((row) => (
                         <LossRow key={row.id} row={row} detail={`Daño · ${row.reason || 'Sin motivo'}`} />
+                      ))}
+                      {selected.rows.cash.map((row) => (
+                        <LossRow key={row.id} row={row} detail={cashDetail(row)} chip={stateChip(row)} />
                       ))}
                     </MeasureTable>
                   </aside>
@@ -499,6 +522,16 @@ export function MermaMonthReport() {
                   <p className="merma-report-note">Sin daños reportados este mes.</p>
                 )}
               </section>
+              {cash.rows.length > 0 && (
+                <section className="merma-report-block">
+                  <h3>Efectivo</h3>
+                  <MeasureTable label="Qué faltó">
+                    {cash.rows.map((row) => (
+                      <LossRow key={row.id} row={row} detail={cashDetail(row)} chip={stateChip(row)} />
+                    ))}
+                  </MeasureTable>
+                </section>
+              )}
             </div>
           </>
         )}
@@ -517,9 +550,6 @@ export function MermaMonthReport() {
                 </tr>
               ))}
             </MeasureTable>
-            {report.types.some((type) => type.cash) && (
-              <p className="merma-report-note">El faltante de efectivo va aparte y no suma en el total.</p>
-            )}
           </section>
         )}
       </div>
