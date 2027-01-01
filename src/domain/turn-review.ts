@@ -10,6 +10,7 @@ import {
   isLegacyCoolerArticle,
 } from './engine.ts';
 import { liquidPortions } from './flavors.ts';
+import { recipeLiquid } from './v5-inventory.ts';
 import type { Count, Shift, Size, State } from './types.ts';
 import { purchaseAdjustedCount } from './expense-correction.ts';
 
@@ -187,7 +188,7 @@ export function shiftSales(state: State, shift: Shift) {
   const unitsBySize = new Map<string, number>();
   for (const line of orders.flatMap((order) => order.lines)) {
     const size = state.sizes.find((item) => item.id === line.sizeId);
-    const ounces = (line.recipe?.ounces ?? size?.ounces ?? 0) * line.quantity;
+    const ounces = (line.recipe ? recipeLiquid(line.recipe) : (size?.ounces ?? 0)) * line.quantity;
     for (const part of liquidPortions(line, ounces)) {
       ouncesByFlavor.set(part.flavorId, (ouncesByFlavor.get(part.flavorId) ?? 0) + part.ounces);
     }

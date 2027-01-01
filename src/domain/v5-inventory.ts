@@ -65,6 +65,11 @@ export interface V5InventorySettings {
   deliveryDays?: number;
   safetyDays?: number;
   candyAlertsEnabled?: boolean;
+  /**
+   * LQ-08: vasos de 16 oz que da una bolsa, el mismo número para todos los sabores. Sin valor (o 0),
+   * la venta descuenta las onzas del tamaño del vaso, como antes.
+   */
+  cupsPerBag?: number;
   liquidAlertToleranceOunces?: number;
   liquidAlertHalfBagOunces?: number;
   liquidAlertSealedCountOunces?: number;
@@ -126,6 +131,25 @@ export const openBagVolumeOunces = (state: State, flavorId: string, fraction: nu
   Math.round(state.settings[0].bagOunces * fraction * 100) / 100;
 export const netBagOunces = (state: State) =>
   state.settings[0].bagOunces - (state.settings[0].v5?.bagLossOunces ?? 2.9);
+/** Tamaño de vaso con el que se dice cuánto rinde una bolsa. */
+export const REFERENCE_CUP_OUNCES = 16;
+/** LQ-08: vasos de 16 oz que da una bolsa. Cero si el ajuste no está puesto. */
+export const cupsPerBag = (state: State) => state.settings[0].v5?.cupsPerBag || 0;
+/**
+ * LQ-08: onzas de líquido que gasta de verdad un vaso de `ounces` onzas. Una bolsa da `cupsPerBag`
+ * vasos de 16 oz y los demás tamaños van en proporción, igual para todos los sabores: abrir una bolsa
+ * y vender esos vasos deja el libro del sabor en cero. Sin el ajuste devuelve las onzas del tamaño.
+ */
+export function servedOunces(state: State, ounces: number) {
+  const cups = cupsPerBag(state);
+  if (!(cups > 0)) return ounces;
+  return Math.round(((ounces * netBagOunces(state)) / (cups * REFERENCE_CUP_OUNCES)) * 10000) / 10000;
+}
+/** Lo que guarda la línea al venderse: el líquido real del vaso, solo si el ajuste está puesto. */
+export const recipeLiquidField = (state: State, ounces: number) =>
+  cupsPerBag(state) > 0 ? { liquid: servedOunces(state, ounces) } : {};
+/** Líquido que movió una línea de venta por vaso: el que guardó al venderse o, en las anteriores, su tamaño. */
+export const recipeLiquid = (recipe: { ounces: number; liquid?: number }) => recipe.liquid ?? recipe.ounces;
 /**
  * Paquete de un dulce que ya no se vende (presentación o dulce inactivo) y que no tiene saldo.
  * No se pide contar: si queda alguno en la tienda (saldo mayor que 0) se sigue contando.
@@ -493,6 +517,7 @@ export function applyInventoryV5(ctx: V4Context) {
       'liquidAlertHalfBagOunces',
       'liquidAlertSealedCountOunces',
       'cupPackageHintMargin',
+      'cupsPerBag',
     ] as const)
       if (p[key] !== undefined)
         config[key] = quantity(
@@ -508,7 +533,9 @@ export function applyInventoryV5(ctx: V4Context) {
                   ? 10000
                   : key === 'cupPackageHintMargin'
                     ? state.settings[0].cupPackageUnits
-                    : 365,
+                    : key === 'cupsPerBag'
+                      ? 60
+                      : 365,
           true,
         );
     if (p.cupPackageHintMargin !== undefined)

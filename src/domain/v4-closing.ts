@@ -24,7 +24,14 @@ import type { Count, Order, Shift, State } from './types.ts';
 import { priceAdditions, additionsTotal } from './additions.ts';
 import { hasAlcohol, liquidPortions } from './flavors.ts';
 import { candyRecipe, additionRecipe, componentCost } from './v4-catalog.ts';
-import { presentations, packageArticle, reconcileSealedBags } from './v5-inventory.ts';
+import {
+  presentations,
+  packageArticle,
+  reconcileSealedBags,
+  recipeLiquid,
+  recipeLiquidField,
+  servedOunces,
+} from './v5-inventory.ts';
 import { candies } from './v4-catalog.ts';
 import { purchaseAdjustedCount } from './expense-correction.ts';
 import { damageTotals, pendingDamage, rejectedAwaitingReview } from './pending-damage.ts';
@@ -545,7 +552,12 @@ export function applyClosingCorrections(
             unitPrice: price,
             discount: 0,
             consumptionIds: [],
-            recipe: { ounces: size.ounces, cups: size.cups, beers: size.beers },
+            recipe: {
+              ounces: size.ounces,
+              cups: size.cups,
+              beers: size.beers,
+              ...recipeLiquidField(state, size.ounces),
+            },
             candyRecipe: employee.candyRecipes?.[size.id],
           },
         ],
@@ -576,7 +588,13 @@ export function applyClosingCorrections(
       state.orders.push(order);
       v4Move(ctx, size.cups ? 'cup:' + size.id : 'nevera', -1, 'closing_sale', oid);
       for (const flavor of flavors)
-        v4Move(ctx, 'liquid:' + flavor.id, -size.ounces / flavors.length, 'closing_sale', oid);
+        v4Move(
+          ctx,
+          'liquid:' + flavor.id,
+          -servedOunces(state, size.ounces) / flavors.length,
+          'closing_sale',
+          oid,
+        );
       if (c.alcohol && size.beers) v4Move(ctx, 'coronita', -size.beers, 'closing_sale', oid);
       const transfer = c.method === 'transfer';
       assert(
@@ -640,19 +658,24 @@ export function applyClosingCorrections(
         old.delivered * (oldRecipe.cups || 1),
         'old-cup',
       );
-      for (const portion of liquidPortions(old, old.delivered * oldRecipe.ounces))
+      for (const portion of liquidPortions(old, old.delivered * recipeLiquid(oldRecipe)))
         reverse('liquid:' + portion.flavorId, portion.ounces, 'old-liquid');
       if (hasAlcohol(old, state.flavors)) reverse('coronita', old.delivered * oldRecipe.beers, 'old-beer');
       line.sizeId = size.id;
       line.flavorId = flavors[0].id;
       line.flavorIds = flavors.map((f) => f.id);
-      line.recipe = { ounces: size.ounces, cups: size.cups, beers: size.beers };
+      line.recipe = {
+        ounces: size.ounces,
+        cups: size.cups,
+        beers: size.beers,
+        ...recipeLiquidField(state, size.ounces),
+      };
       line.candyRecipe = structuredClone(employee.candyRecipes?.[size.id] ?? candyRecipe(state, size.id));
       line.unitPrice = unitPrice;
       line.listPrice = price;
       line.discount = Math.max(0, price - unitPrice);
       reverse(size.cups ? 'cup:' + size.id : 'nevera', -line.delivered * (size.cups || 1), 'new-cup');
-      for (const portion of liquidPortions(line, line.delivered * size.ounces))
+      for (const portion of liquidPortions(line, line.delivered * servedOunces(state, size.ounces)))
         reverse('liquid:' + portion.flavorId, -portion.ounces, 'new-liquid');
       if (alcohol) reverse('coronita', -line.delivered * size.beers, 'new-beer');
       const delta = (unitPrice - old.unitPrice) * line.quantity;

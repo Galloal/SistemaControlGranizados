@@ -1,6 +1,6 @@
 import { canLinkLogistics, expenseParts } from './expense-parts.ts';
 import { configurePurchases, logSupplierDownload } from './purchase-commands.ts';
-import { applyInventoryV5, openCandyPackage, presentations } from './v5-inventory.ts';
+import { applyInventoryV5, openCandyPackage, presentations, servedOunces } from './v5-inventory.ts';
 import { assertRenamedArticleName } from './article-names.ts';
 import { compareRecordedOrder, matchingSyncRequests, markSyncMatched } from './sync-reconciliation.ts';
 import {
@@ -174,7 +174,7 @@ export function servedCupLoss(state: State, count: Count, article: string, cups:
   const size = state.sizes.find((s) => article === 'cup:' + s.id);
   if (!size || cups <= 0) return undefined;
   const flavors = state.flavors.filter((f) => f.active);
-  const ouncesPerFlavor = size.ounces / Math.max(1, flavors.length);
+  const ouncesPerFlavor = servedOunces(state, size.ounces) / Math.max(1, flavors.length);
   const recipe = count.candyRecipes?.[size.id] ?? candyRecipe(state, size.id);
   const components: Record<string, number> = Object.fromEntries([
     ...flavors.map((f) => ['liquid:' + f.id, ouncesPerFlavor * cups]),

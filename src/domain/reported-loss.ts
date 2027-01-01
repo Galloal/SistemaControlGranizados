@@ -1,7 +1,7 @@
 import { DomainError, type State } from './types.ts';
 import { articles } from './engine.ts';
 import { candies, candyRecipe, componentCost } from './v4-catalog.ts';
-import { presentations, packageArticle, netBagOunces } from './v5-inventory.ts';
+import { presentations, packageArticle, netBagOunces, servedOunces } from './v5-inventory.ts';
 import { addDays, businessDay } from './business-date.ts';
 
 const lossReasonLabels = {
@@ -199,7 +199,7 @@ export function lossPreview(state: State, input: Record<string, any>, at: string
     // pierde.
     const keptCup = input.keptCup === true;
     if (!keptCup) add('cup:' + size.id, size.cups * qty);
-    for (const id of ids) add('liquid:' + id, (size.ounces * qty) / ids.length);
+    for (const id of ids) add('liquid:' + id, (servedOunces(state, size.ounces) * qty) / ids.length);
     if (input.withCandy === true)
       for (const [id, n] of Object.entries(candyRecipe(state, size.id))) add(id, n * qty);
     description = `${qty} granizado(s) ${size.name} · ${ids.map((id) => state.flavors.find((f) => f.id === id)!.name).join(' / ')}${input.withCandy ? ' · con dulces' : ''}${keptCup ? ' · se conservó el vaso' : ''}`;

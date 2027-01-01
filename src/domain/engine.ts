@@ -37,6 +37,8 @@ import {
   inventoryReferenceInSettings,
   withoutRetiredArticles,
   retiredArticleIds,
+  recipeLiquid,
+  recipeLiquidField,
 } from './v5-inventory.ts';
 import { isConsumableSupply, supplies } from './supplies.ts';
 import { assertNotDuplicateSupply, duplicateSupplyIds } from './article-names.ts';
@@ -1883,7 +1885,12 @@ function applyCommandCore(
         unitPrice: price,
         discount: 0,
         consumptionIds: [],
-        recipe: { ounces: size.ounces, cups: size.cups, beers: alcohol ? size.beers : 0 },
+        recipe: {
+          ounces: size.ounces,
+          cups: size.cups,
+          beers: alcohol ? size.beers : 0,
+          ...recipeLiquidField(state, size.ounces),
+        },
       };
     });
   };
@@ -1901,7 +1908,7 @@ function applyCommandCore(
         amount: qty * (size.id === COOLER_SIZE_ID ? 1 : size.cups),
       },
       { article: 'coronita', amount: hasAlcohol(line, state.flavors) ? qty * size.beers : 0 },
-      ...liquidPortions(line, qty * size.ounces).map(({ flavorId, ounces }) => ({
+      ...liquidPortions(line, qty * recipeLiquid(size)).map(({ flavorId, ounces }) => ({
         article: `liquid:${flavorId}`,
         amount: ounces,
       })),
@@ -5266,7 +5273,7 @@ function applyCommandCore(
               movement('coronita', amount * a.beers, 'recipe_correction', old.id, `${line.id}:oldbeer`);
             if (b.beers)
               movement('coronita', -amount * b.beers, 'recipe_correction', old.id, `${line.id}:newbeer`);
-            for (const portion of liquidPortions(prior, amount * a.ounces))
+            for (const portion of liquidPortions(prior, amount * recipeLiquid(a)))
               movement(
                 `liquid:${portion.flavorId}`,
                 portion.ounces,
@@ -5274,7 +5281,7 @@ function applyCommandCore(
                 old.id,
                 `${line.id}:oldliquid:${portion.flavorId}`,
               );
-            for (const portion of liquidPortions(line, amount * b.ounces))
+            for (const portion of liquidPortions(line, amount * recipeLiquid(b)))
               movement(
                 `liquid:${portion.flavorId}`,
                 -portion.ounces,
