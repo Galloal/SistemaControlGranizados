@@ -1,10 +1,16 @@
 import { expect, it } from 'vitest';
 import { dashboardData } from '../src/domain/dashboard.ts';
-import { applyCommand } from '../src/domain/engine.ts';
+import { applyCommand, redactState } from '../src/domain/engine.ts';
+import { employeeView } from '../src/domain/employee-view.ts';
 import { lossCostBreakdown, totalLossCost } from '../src/domain/loss-valuation.ts';
-import { componentNoun, mermaMonthReport } from '../src/domain/merma-report.ts';
+import {
+  componentNoun,
+  mermaMonthReport,
+  missingLossCosts,
+  writtenLossCosts,
+} from '../src/domain/merma-report.ts';
 import type { Actor, Order, Request, State } from '../src/domain/types.ts';
-import { admin, cashier, cmd, fixture, ids, NOW, order } from './support/fixture.ts';
+import { admin, cashier, cmd, fixture, ids, NOW, order, run, support } from './support/fixture.ts';
 
 // El turno de prueba abre el 23 de octubre de 2026 y NOW cae ese mismo día operativo.
 const MONTH = '2026-10';
@@ -418,4 +424,178 @@ it('MR-21 lo que no tiene precio de venta propio vale su costo en las dos medida
   expect(report.cuadre.rows).toMatchObject([
     { sale: (sixteen.alcoholPrice ?? sixteen.plainPrice!) * state.settings[0].cupPackageUnits, cost: 9000 },
   ]);
+});
+
+it('lista lo que nunca se ha comprado, de las mermas de cualquier mes, por artículo de compra', () => {
+  const state = ready();
+  const pack = 'package:' + twelve.id;
+  const bag = 'sealed_bag:' + ids.plain;
+  purchase(state, sealed, 32000, '2026-10-20T15:00:00.000Z');
+  const missing = (article: string, quantity = 1) => ({
+    quantity,
+    costMissing: true,
+    costBreakdown: lossCostBreakdown(state, { [article]: quantity }, NOW),
+  });
+  const recovery = { id: crypto.randomUUID(), by: admin.id, at: NOW, kind: 'product', amount: 0, notes: '' };
+  // El vaso y su paquete comparten costo: el del paquete. Una es de octubre y la otra de septiembre.
+  loss(state, cup, { type: 'Daños', ...missing(cup) });
+  loss(state, pack, missing(pack), '2026-09-10T16:00:00.000Z');
+  // Vaso servido: falta el costo del vaso; el líquido sí tiene compra.
+  const served = lossCostBreakdown(state, { [cup]: 1, [liquor]: 12 }, NOW);
+  loss(state, cup, {
+    shiftId: ids.shift,
+    costMissing: true,
+    costBreakdown: served,
+    unitCost: totalLossCost(served),
+  });
+  loss(state, 'coronita', { type: 'Daños', ...missing('coronita', 2) }, '2026-08-05T16:00:00.000Z');
+  // Pérdida vieja sin desglose: solo la marca de que falta el costo.
+  loss(state, plain, { type: 'Transporte', quantity: 24, costMissing: true });
+  // No cuentan: lo reemplazado, lo recuperado, el efectivo y lo que ya tiene costo.
+  loss(state, 'nevera', { ...missing('nevera'), superseded: true });
+  loss(state, 'nevera', {
+    ...missing('nevera'),
+    state: 'reconciled',
+    recoveries: [{ ...recovery, quantity: 1 }],
+  });
+  loss(state, 'cash', { type: 'Efectivo', quantity: 5000, unitCost: 1, saleValue: 1 });
+  loss(state, sealed, { unitCost: 32000, costBreakdown: lossCostBreakdown(state, { [sealed]: 1 }, NOW) });
+  const before = structuredClone(state);
+
+  const list = missingLossCosts(state);
+  expect(list).toEqual([
+    {
+      article: bag,
+      name: 'Bolsas · Sabor de prueba sin licor',
+      unit: '1 bolsa',
+      losses: 1,
+      purchased: false,
+    },
+    { article: 'coronita', name: 'Coronitas', unit: '1 coronita', losses: 1, purchased: false },
+    {
+      article: pack,
+      name: 'Paquetes · 12 oz',
+      unit: `1 paquete de ${state.settings[0].cupPackageUnits} vasos`,
+      losses: 3,
+      purchased: false,
+    },
+  ]);
+  expect(writtenLossCosts(state)).toEqual([]);
+  // Solo lectura y sin personas.
+  expect(state).toEqual(before);
+  for (const person of [ids.admin, ids.other, ids.cashier, ids.support, ids.owner])
+    expect(JSON.stringify(list)).not.toContain(person);
+
+  // Al escribir el costo del paquete, sus tres mermas quedan valoradas y salen de la lista.
+  const saved = run(state, 'v4', { action: 'reference_cost', article: pack, cost: 10000 }, admin).state;
+  expect(missingLossCosts(saved).map((item) => item.article)).toEqual([bag, 'coronita']);
+  expect(writtenLossCosts(saved)).toEqual([
+    {
+      article: pack,
+      name: 'Paquetes · 12 oz',
+      unit: `1 paquete de ${state.settings[0].cupPackageUnits} vasos`,
+      cost: 10000,
+    },
+  ]);
+  const october = mermaMonthReport(saved, MONTH);
+  expect(mermaMonthReport(state, MONTH)).toMatchObject({ missing: 3, estimated: 0 });
+  expect(october).toMatchObject({ missing: 1, estimated: 2 });
+  expect(october.damages.rows[0]).toMatchObject({
+    article: cup,
+    cost: 10000 / state.settings[0].cupPackageUnits,
+    costMissing: false,
+    costNotes: [{ component: 'Vaso', own: true, source: 'estimated', purchaseDays: [] }],
+  });
+  // Con la primera compra con precio, el costo escrito deja de valer.
+  purchase(saved, pack, 9000, NOW);
+  expect(writtenLossCosts(saved)).toEqual([]);
+});
+
+it('separa lo que ya tiene compra: sus mermas se mandan a valorar con ella, sin escribir costo', () => {
+  const state = ready();
+  const units = state.settings[0].cupPackageUnits;
+  const pack = 'package:' + twelve.id;
+  const bigCup = 'cup:' + sixteen.id;
+  const bigPack = {
+    article: 'package:' + sixteen.id,
+    name: 'Paquetes · 16 oz',
+    unit: `1 paquete de ${units} vasos`,
+  };
+  // Nunca se ha comprado: se le escribe el costo.
+  loss(state, bigCup, {
+    type: 'Daños',
+    costMissing: true,
+    costBreakdown: lossCostBreakdown(state, { [bigCup]: 1 }, NOW),
+  });
+  // Caso real de diciembre: dos pérdidas viejas, sin desglose, y la compra del paquete llegó después.
+  // Vaso servido con el total parcial de la valoración anterior (líquido y dulces; el vaso en cero).
+  const served = loss(
+    state,
+    cup,
+    { costMissing: true, unitCost: 4072, components: { [liquor]: 12 } },
+    '2026-10-08T16:00:00.000Z',
+  );
+  // Vaso vacío guardado en cero.
+  const empty = loss(state, cup, { costMissing: true, emptyCup: true }, '2026-10-09T16:00:00.000Z');
+  purchase(state, pack, 10200, '2026-10-10T16:00:00.000Z');
+
+  expect(missingLossCosts(state)).toEqual([
+    {
+      article: pack,
+      name: 'Paquetes · 12 oz',
+      unit: `1 paquete de ${units} vasos`,
+      losses: 2,
+      purchased: true,
+    },
+    { ...bigPack, losses: 1, purchased: false },
+  ]);
+  expect(mermaMonthReport(state, MONTH)).toMatchObject({ missing: 3 });
+
+  // «Valorar con la compra»: la acción va sin costo y no escribe nada.
+  const valued = run(state, 'v4', { action: 'reference_cost', article: pack }, admin);
+  expect(valued.result.message).toBe(
+    'Paquetes · 12 oz ya tiene una compra con precio: sus mermas toman ese costo.',
+  );
+  expect(valued.state.settings[0].v5?.referenceCosts).toBeUndefined();
+  expect(writtenLossCosts(valued.state)).toEqual([]);
+  // Las dos salen de la lista; queda lo que nunca se ha comprado.
+  expect(missingLossCosts(valued.state)).toEqual([{ ...bigPack, losses: 1, purchased: false }]);
+  const merma = (request: Request) => valued.state.requests.find((row) => row.id === request.id)!.merma!;
+  expect(merma(served)).toMatchObject({ unitCost: 4072 + 10200 / units, costMissing: false });
+  expect(merma(empty)).toMatchObject({ unitCost: 10200 / units, costMissing: false });
+  const report = mermaMonthReport(valued.state, MONTH);
+  expect(report).toMatchObject({ missing: 1 });
+  expect(report.cuadre.rows.filter((row) => row.article === cup).map((row) => row.cost)).toEqual(
+    expect.arrayContaining([4072 + 10200 / units, 10200 / units]),
+  );
+});
+
+it('el costo escrito por un admin no llega a caja ni a apoyo', () => {
+  const state = ready();
+  loss(state, 'coronita', {
+    type: 'Daños',
+    costMissing: true,
+    costBreakdown: lossCostBreakdown(state, { coronita: 1 }, NOW),
+  });
+  const full = run(
+    state,
+    'v4',
+    { action: 'reference_cost', article: 'coronita', cost: 987654321 },
+    admin,
+  ).state;
+  const written = { coronita: { cost: 987654321, by: admin.id, at: NOW } };
+  expect(full.settings[0].v5?.referenceCosts).toEqual(written);
+  expect(redactState(full, admin, NOW).settings[0].v5?.referenceCosts).toEqual(written);
+
+  for (const actor of [cashier, support])
+    for (const view of [redactState(full, actor, NOW), employeeView(full, actor, NOW)]) {
+      expect(view.settings[0].v5).toBeDefined();
+      expect(view.settings[0].v5?.referenceCosts).toBeUndefined();
+      // Lo que viaja: ni la lista, ni el valor, ni la bitácora donde quedó escrito.
+      expect(view.audit).toEqual([]);
+      expect(JSON.stringify(view)).not.toContain('referenceCosts');
+      expect(JSON.stringify(view)).not.toMatch(/987\.?654\.?321/);
+      expect(missingLossCosts(view)).toEqual([]);
+      expect(writtenLossCosts(view)).toEqual([]);
+    }
 });

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { OrderNotice } from './PurchaseOrderPanel.tsx';
+import { LossCostNotice } from './MermaMonthReport.tsx';
 import { operatingDay } from '../domain/operating-day.ts';
 import { inventoryDiscrepancies, inventoryDiscrepanciesAt } from '../domain/inventory.ts';
 import { displayTodayCups, todayData } from '../domain/today.ts';
@@ -52,7 +53,7 @@ export function InventoryComparison({ state, day }: { state: State; day: string 
 
 const number = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 });
 
-export function Today({ onOrder }: { onOrder: () => void }) {
+export function Today({ onOrder, onLosses }: { onOrder: () => void; onLosses: () => void }) {
   const { state, actor } = useApp().data!;
   const settings = state.settings[0];
   const day = operatingDay(settings);
@@ -70,6 +71,7 @@ export function Today({ onOrder }: { onOrder: () => void }) {
   return (
     <div className="page-stack">
       {financial && <OrderNotice onOpen={onOrder} />}
+      {financial && <LossCostNotice onOpen={onLosses} />}
       <Panel title="Día operativo" action={<Badge>{calendarDate(day)}</Badge>} className="today-kpis">
         <div className="stats-grid">
           <Stat label="Vasos vendidos hoy" value={number.format(cups.count)} />

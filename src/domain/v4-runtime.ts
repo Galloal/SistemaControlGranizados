@@ -33,7 +33,13 @@ import {
 import { isPayrollCategory } from './payroll.ts';
 import { resolveSupplySurplus } from './supply-consumption.ts';
 import { inventoryCountedAfter } from './turn-correction.ts';
-import { lossCostBreakdown, revalueCurrentMonthLosses, totalLossCost } from './loss-valuation.ts';
+import {
+  hasPricedPurchase,
+  lossCostBreakdown,
+  purchaseArticle,
+  revalueCurrentMonthLosses,
+  totalLossCost,
+} from './loss-valuation.ts';
 import { pendingVoidCash } from './pending-void.ts';
 import { countAlreadyAdjusted, surplusChoices } from './loss-surplus.ts';
 import { canReclassifyServedLoss, mermaDate } from './mermas.ts';
@@ -374,11 +380,15 @@ export function finishV4(before: State, state: State, command: Command, actor: A
   const previousOrders = indexOrders(before);
   if (!staged?.turnCorrection) applyV4OrderCandy(before, ctx, previousOrders);
   if (
+    // «Valorar con la compra»: el admin pide que las mermas tomen el costo aunque nada más haya cambiado.
+    (command.type === 'v4' && command.payload.action === 'reference_cost') ||
     JSON.stringify(before.shipments) !== JSON.stringify(state.shipments) ||
     JSON.stringify(before.expenses.map((expense) => expense.status)) !==
       JSON.stringify(state.expenses.map((expense) => expense.status)) ||
     JSON.stringify(before.settings[0].v5?.presentations) !==
-      JSON.stringify(state.settings[0].v5?.presentations)
+      JSON.stringify(state.settings[0].v5?.presentations) ||
+    JSON.stringify(before.settings[0].v5?.referenceCosts) !==
+      JSON.stringify(state.settings[0].v5?.referenceCosts)
   )
     revalueCurrentMonthLosses(before, state, at, actor.id);
   for (const request of state.requests.filter(
@@ -1189,6 +1199,27 @@ export function applyV4(ctx: V4Context): {
       expense.shipmentIds = [...new Set<string>(p.shipmentIds)];
       expense.correctionVersion = (expense.correctionVersion ?? 0) + 1;
       break;
+    }
+    case 'reference_cost': {
+      // Costo de lo que nunca se ha comprado, para valorar sus mermas. Lo guarda un solo admin, sin
+      // propuesta (decisión del dueño): es provisional y la primera compra con precio lo reemplaza.
+      const article = purchaseArticle(state, String(p.article ?? ''));
+      const name = articles(state).find((item) => item.id === article)?.name;
+      assert(name, 'Artículo desconocido.');
+      // Si ya se compró no se escribe nada ni hace falta el costo: `finishV4` vuelve a valorar las mermas
+      // que no habían tomado el de la compra.
+      if (hasPricedPurchase(state, article))
+        return {
+          referenceId: article,
+          message: `${name} ya tiene una compra con precio: sus mermas toman ese costo.`,
+        };
+      const cost = money(p.cost, 'El costo');
+      ((state.settings[0].v5 ??= {}).referenceCosts ??= {})[article] = { cost, by: actor.id, at };
+      // El mensaje queda en la bitácora: es el único rastro de cada costo escrito y corregido.
+      return {
+        referenceId: article,
+        message: `Costo de ${name} guardado: $${new Intl.NumberFormat('es-CO').format(cost)}. Se ajusta con la próxima compra.`,
+      };
     }
     case 'review_receipt':
       reviewReceipt(ctx);
