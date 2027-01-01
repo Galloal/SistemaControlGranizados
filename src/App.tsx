@@ -192,6 +192,13 @@ export function App() {
     setPage(id);
     setMobile(false);
   };
+  /** Abre Inventario en una de sus secciones: «Pedido», «Mermas y rendimiento»… */
+  const openInventory = (tab: string) => {
+    try {
+      localStorage.setItem('dexter:inventory:' + (actor.branchId ?? 'principal') + ':' + actor.id, tab);
+    } catch {}
+    navigate('inventory');
+  };
   const leave = async () => {
     setExitError('');
     setLeaving(true);
@@ -569,17 +576,7 @@ export function App() {
             ) : active.id === 'dashboard' ? (
               <Dashboard />
             ) : active.id === 'today' ? (
-              <Today
-                onOrder={() => {
-                  try {
-                    localStorage.setItem(
-                      'dexter:inventory:' + (actor.branchId ?? 'principal') + ':' + actor.id,
-                      'order',
-                    );
-                  } catch {}
-                  navigate('inventory');
-                }}
-              />
+              <Today onOrder={() => openInventory('order')} onLosses={() => openInventory('loss')} />
             ) : active.id === 'money' ? (
               <Money
                 onOrigin={(month, origin) => {

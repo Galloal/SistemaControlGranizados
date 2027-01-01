@@ -58,6 +58,7 @@ function check(condition: unknown, message: string, code = 'VALIDATION'): assert
 
 function requiresChangeApproval(state: State, { type, payload }: Command): boolean {
   if (state.settings[0].v4Enabled && type === 'save_promotion') return false;
+  // `reference_cost` (costo escrito para valorar mermas) no va en esta lista: lo aplica un solo admin.
   if (
     type === 'v4' &&
     [

@@ -1,13 +1,16 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   mermaMonthReport,
+  missingLossCosts,
+  writtenLossCosts,
+  type LossCostArticle,
   type MermaCostNote,
   type MermaMeasures,
   type MermaReportRow,
 } from '../domain/merma-report.ts';
 import { operatingDay, OPERATING_DAY_LABEL } from '../domain/operating-day.ts';
 import { useApp } from '../lib/store.tsx';
-import { Badge, Empty, Panel, Stat, money } from './components.tsx';
+import { Badge, Empty, FieldsForm, Modal, Panel, Stat, money } from './components.tsx';
 import { turnLabel } from './V4Mermas.tsx';
 
 type Measure = keyof MermaMeasures;
@@ -31,6 +34,7 @@ const dayList = (days: string[]) =>
 const both = (value: MermaMeasures) => `${money(value.sale)} en venta · ${money(value.cost)} a costo`;
 const quantityText = (row: MermaReportRow) =>
   row.unit === 'oz' || row.unit === 'g' ? `${number(row.quantity)} ${row.unit}` : number(row.quantity, 1);
+const unvalued = (losses: number) => `${plural(losses, 'merma', 'mermas')} sin valorar`;
 
 function costNoteText(note: MermaCostNote) {
   if (note.source === 'missing') return `Falta el costo ${note.of}`;
@@ -98,12 +102,38 @@ function LossRow({
   );
 }
 
+/** Aviso del admin en «Hoy»: artículos con mermas sin valorar, se hayan comprado o no. */
+export function LossCostNotice({ onOpen }: { onOpen: () => void }) {
+  const { state, actor } = useApp().data!;
+  const missing = useMemo(() => (actor.role === 'admin' ? missingLossCosts(state) : []), [state, actor.role]);
+  if (!missing.length) return null;
+  return (
+    <div className="notice warning">
+      <div>
+        {missing.map((item) => (
+          <div key={item.article}>
+            {item.purchased
+              ? `Hay ${plural(item.losses, 'merma', 'mermas')} de ${item.name} sin valorar`
+              : `Falta el costo de ${item.name}: hay ${unvalued(item.losses)}`}
+          </div>
+        ))}
+      </div>
+      <button className="text-button" onClick={onOpen}>
+        Ver Mermas
+      </button>
+    </div>
+  );
+}
+
 /**
- * Informe de mermas del mes operativo. Solo consulta: cada merma se muestra con las dos medidas, a
- * precio de venta y a costo, por artículo, tipo, día y turno. Aquí no se decide ni se cambia nada.
+ * Informe de mermas del mes operativo. Cada merma se muestra con las dos medidas, a precio de venta y
+ * a costo, por artículo, tipo, día y turno. Aquí no se decide nada sobre las mermas: lo único que se
+ * escribe es el costo provisional de lo que nunca se ha comprado, y lo que ya se compró se manda a
+ * valorar con esa compra.
  */
 export function MermaMonthReport() {
-  const { state, actor } = useApp().data!;
+  const app = useApp();
+  const { state, actor } = app.data!;
   const current = operatingDay(state.settings[0]).slice(0, 7);
   // Donde el navegador no trae selector de mes, el campo es texto: mientras no sea un mes, vale el actual.
   const [typed, setTyped] = useState(current);
@@ -111,7 +141,24 @@ export function MermaMonthReport() {
   const [measure, setMeasure] = useState<Measure>('sale');
   const report = useMemo(() => mermaMonthReport(state, month), [state, month]);
   const shifts = useMemo(() => new Map(state.shifts.map((shift) => [shift.id, shift])), [state.shifts]);
+  // De todas las mermas vigentes, no solo las del mes elegido.
+  const missingCosts = useMemo(() => missingLossCosts(state), [state]);
+  const writtenCosts = useMemo(() => writtenLossCosts(state), [state]);
+  const [writing, setWriting] = useState<LossCostArticle & { cost?: number }>();
+  const [valuing, setValuing] = useState(false);
   if (actor.role !== 'admin') return null;
+  // Lo que ya se compró no lleva costo escrito: la misma acción, sin costo, hace que sus mermas tomen
+  // el de la compra.
+  const valueWithPurchase = async (article: string) => {
+    setValuing(true);
+    try {
+      app.toast((await app.run('v4', { action: 'reference_cost', article })).message);
+    } catch (failure) {
+      app.toast((failure as Error).message);
+    } finally {
+      setValuing(false);
+    }
+  };
   const { cuadre, damages, total, sales } = report;
   const label = monthName.format(new Date(month + '-01T12:00:00Z'));
   const share = (value: number) =>
@@ -129,6 +176,62 @@ export function MermaMonthReport() {
       ? `El día más alto fue el ${dayText(peak.day)}: ${money(peak[measure])} ${measureLabel}.`
       : `Sin valores ${measureLabel} en este mes.`;
   const height = (value: number) => ({ height: `${(value / peak[measure]) * 100}%` });
+  const costs = (missingCosts.length > 0 || writtenCosts.length > 0) && (
+    <div>
+      {missingCosts.map((item) =>
+        item.purchased ? (
+          <div className="list-row" key={'missing:' + item.article}>
+            <div>
+              <strong>{item.name} ya tiene compra</strong>
+              <small>
+                Hay {plural(item.losses, 'merma que no ha', 'mermas que no han')} tomado ese costo
+              </small>
+            </div>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={valuing}
+              onClick={() => void valueWithPurchase(item.article)}
+            >
+              Valorar con la compra
+            </button>
+          </div>
+        ) : (
+          <div className="list-row" key={'missing:' + item.article}>
+            <div>
+              <strong>Falta el costo de {item.name}</strong>
+              <small>Hay {unvalued(item.losses)}</small>
+            </div>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() =>
+                setWriting({
+                  ...item,
+                  cost: writtenCosts.find((cost) => cost.article === item.article)?.cost,
+                })
+              }
+            >
+              Escribir costo
+            </button>
+          </div>
+        ),
+      )}
+      {writtenCosts.map((item) => (
+        <div className="list-row" key={'written:' + item.article}>
+          <div>
+            <strong>Costo escrito de {item.name}</strong>
+            <small>
+              {money(item.cost)} por {item.unit}. Se ajusta con la próxima compra.
+            </small>
+          </div>
+          <button type="button" className="button secondary" onClick={() => setWriting(item)}>
+            Cambiar
+          </button>
+        </div>
+      ))}
+    </div>
+  );
   return (
     <Panel title="Mermas" className="merma-report-panel">
       <div className="merma-report">
@@ -143,7 +246,10 @@ export function MermaMonthReport() {
           <small>{OPERATING_DAY_LABEL}</small>
         </label>
         {cuadre.rows.length + damages.rows.length === 0 ? (
-          <Empty title={`Sin mermas en ${label}`} />
+          <>
+            <Empty title={`Sin mermas en ${label}`} />
+            {costs}
+          </>
         ) : (
           <>
             <p className="merma-report-headline">
@@ -153,7 +259,7 @@ export function MermaMonthReport() {
             <p className="merma-report-note">
               Merma es lo que se pierde: lo que faltó en el cuadre de un turno y los daños reportados con su
               causa. Las dos medidas van siempre juntas: lo que faltó se mide a precio de venta y a costo; un
-              daño vale su costo de mercancía en las dos. Aquí solo se consulta.
+              daño vale su costo de mercancía en las dos.
             </p>
             <div className="stats-grid">
               <Stat label="A precio de venta" value={money(total.sale)} note={share(total.sale)} />
@@ -182,6 +288,7 @@ export function MermaMonthReport() {
                   `${plural(report.estimated, 'merma lleva', 'mermas llevan')} algún costo estimado.`}
               </p>
             )}
+            {costs}
             <section className="merma-report-block">
               <div className="section-heading merma-report-heading">
                 <h3>Por día</h3>
@@ -320,6 +427,32 @@ export function MermaMonthReport() {
           </section>
         )}
       </div>
+      {writing && (
+        <Modal title={`Costo de ${writing.name}`} onClose={() => setWriting(undefined)}>
+          <FieldsForm
+            fields={[
+              {
+                name: 'cost',
+                label: `Costo de ${writing.unit}`,
+                type: 'money',
+                min: 1,
+                required: true,
+                value: writing.cost,
+                hint: 'Es provisional: se ajusta con la próxima compra',
+              },
+            ]}
+            onSubmit={async ({ cost }) => {
+              const result = await app.run('v4', {
+                action: 'reference_cost',
+                article: writing.article,
+                cost,
+              });
+              app.toast(result.message);
+              setWriting(undefined);
+            }}
+          />
+        </Modal>
+      )}
     </Panel>
   );
 }

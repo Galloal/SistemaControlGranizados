@@ -2,6 +2,7 @@ import { addDays, businessDay } from './business-date.ts';
 import { summarizeSales } from './dashboard.ts';
 import { articles } from './engine.ts';
 import { COOLER_SIZE_ID } from './initial.ts';
+import { hasPricedPurchase, purchaseArticle } from './loss-valuation.ts';
 import { currentMerma, lossOrigin, lostSaleValue, mermaDate } from './mermas.ts';
 import { recordBusinessDate } from './operating-day.ts';
 import { isSale } from './payment-methods.ts';
@@ -82,6 +83,26 @@ export interface MermaMonthReport {
   /** Filas con algún costo estimado y filas a las que les falta algún costo. */
   estimated: number;
   missing: number;
+}
+
+/** Artículo de compra al que un admin le escribe el costo porque nunca se ha comprado. */
+export interface LossCostArticle {
+  /** Paquete, bolsa o el artículo mismo: la llave de `v5.referenceCosts`. */
+  article: string;
+  name: string;
+  /** Lo que vale ese costo: «1 paquete de 20 vasos», «1 bolsa», «1 coronita». */
+  unit: string;
+}
+
+export interface MissingLossCost extends LossCostArticle {
+  /** Mermas vigentes a las que les falta ese costo. */
+  losses: number;
+  /** Ya tiene una compra con precio: no se le escribe costo, sus mermas toman el de la compra. */
+  purchased: boolean;
+}
+
+export interface WrittenLossCost extends LossCostArticle {
+  cost: number;
 }
 
 const EPSILON = 1e-9;
@@ -267,4 +288,65 @@ export function mermaMonthReport(state: State, month: string): MermaMonthReport 
     estimated,
     missing,
   };
+}
+
+const singular: Record<string, string> = { paquetes: 'paquete', bolsas: 'bolsa', unidades: 'unidad' };
+
+function lossCostArticles(state: State) {
+  const catalog = new Map(articles(state).map((item) => [item.id, item]));
+  return (article: string): LossCostArticle | undefined => {
+    const item = catalog.get(article);
+    if (!item) return undefined;
+    const unit = article.startsWith('package:')
+      ? `paquete de ${state.settings[0].cupPackageUnits} vasos`
+      : article.startsWith('sealed_bag:')
+        ? 'bolsa'
+        : article === 'coronita' || article === 'nevera'
+          ? article
+          : (singular[item.unit] ?? (item.unit || 'unidad'));
+    return { article, name: item.name, unit: '1 ' + unit };
+  };
+}
+
+/**
+ * Artículos a los que les falta el costo en alguna merma vigente, de cualquier mes. Un admin escribe
+ * el costo de su unidad de compra (acción `reference_cost`) y esas mermas quedan valoradas. Si el
+ * artículo ya se compró (`purchased`), la misma acción sin costo hace que tomen el de la compra. No
+ * agrupa por persona.
+ */
+export function missingLossCosts(state: State): MissingLossCost[] {
+  const describe = lossCostArticles(state);
+  const losses = new Map<string, number>();
+  for (const request of state.requests) {
+    const loss = request.merma;
+    if (!loss || loss.superseded || loss.article === 'cash' || loss.type === 'Efectivo') continue;
+    const missing = Object.entries(loss.costBreakdown ?? {})
+      .filter(([, row]) => row.source === 'missing' && row.quantity > 0)
+      .map(([article]) => article);
+    // Pérdidas viejas sin desglose: solo guardan que les falta el costo.
+    if (loss.costMissing && !missing.length) missing.push(loss.article);
+    if (!missing.length || !currentMerma(state, request)) continue;
+    // Lo recuperado ya no es merma.
+    const lost = loss.quantity - loss.recoveries.reduce((sum, row) => sum + row.quantity, 0);
+    if (!(lost > EPSILON)) continue;
+    for (const article of new Set(missing.map((item) => purchaseArticle(state, item))))
+      losses.set(article, (losses.get(article) ?? 0) + 1);
+  }
+  return [...losses]
+    .flatMap(([article, count]) => {
+      const item = describe(article);
+      return item ? [{ ...item, losses: count, purchased: hasPricedPurchase(state, article) }] : [];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
+/** Costos escritos por un admin que siguen valiendo: todavía no hay una compra con precio. */
+export function writtenLossCosts(state: State): WrittenLossCost[] {
+  const describe = lossCostArticles(state);
+  return Object.entries(state.settings[0].v5?.referenceCosts ?? {})
+    .flatMap(([article, { cost }]) => {
+      const item = hasPricedPurchase(state, article) ? undefined : describe(article);
+      return item ? [{ ...item, cost }] : [];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }

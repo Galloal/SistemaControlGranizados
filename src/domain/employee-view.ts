@@ -198,6 +198,8 @@ export function employeeView(full: State, actor: Actor, at = new Date().toISOStr
         })),
         supplyCatalog: settings.v5.supplyCatalog?.map((c) => ({ ...c, cost: 0 })),
         presentations: settings.v5.presentations?.map((p) => ({ ...p, cost: 0 })),
+        // Los costos que escribe un admin para valorar mermas no viajan a caja.
+        referenceCosts: undefined,
       },
       v4: settings.v4Enabled
         ? {

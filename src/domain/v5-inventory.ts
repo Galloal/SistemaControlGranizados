@@ -56,6 +56,12 @@ export interface V5InventorySettings {
   machines?: MachineConfig[];
   bagLossOunces?: number;
   supplyCatalog?: { id: string; name: string; contents: number; cost: number; active: boolean }[];
+  /**
+   * Costo que un admin escribió para lo que nunca se ha comprado, por artículo de compra
+   * (`package:…`, `sealed_bag:…`, `coronita`…). Vale para UNA unidad de compra: un paquete, una bolsa.
+   * Es provisional: solo valora mermas mientras no haya una compra con precio. Caja nunca lo recibe.
+   */
+  referenceCosts?: Record<string, { cost: number; by: string; at: string }>;
   deliveryDays?: number;
   safetyDays?: number;
   candyAlertsEnabled?: boolean;
